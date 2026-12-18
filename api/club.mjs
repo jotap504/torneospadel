@@ -5,7 +5,14 @@ import {change,view,demo} from '../events.mjs'
 import {check} from '../rules.mjs'
 const env=process.env, local=env.LOCAL_CLUB==='1'&&!env.VERCEL
 const creds=local?JSON.parse(fs.readFileSync('accesos.local.json')):{admin:env.ADMIN_PASSWORD,organizador:env.ORG_PASSWORD,secret:env.SESSION_SECRET}
-const sql=!local&&env.DATABASE_URL&&postgres(env.DATABASE_URL,{ssl:'verify-full',prepare:false,max:1})
+function database(url){
+ const host=new URL(url).hostname
+ const ssl=host.endsWith('.pooler.supabase.com')||host.endsWith('.supabase.co')
+  ? {ca:fs.readFileSync('supabase-ca.crt','utf8'),rejectUnauthorized:true}
+  : 'verify-full'
+ return postgres(url,{ssl,prepare:false,max:1,connect_timeout:12})
+}
+const sql=!local&&env.DATABASE_URL&&database(env.DATABASE_URL)
 const sign=s=>createHmac('sha256',creds.secret).update(s).digest('hex')
 const equal=(a,b)=>timingSafeEqual(Buffer.from(sign(a)),Buffer.from(sign(b)))
 async function data(role,b){
@@ -35,6 +42,12 @@ async function data(role,b){
    await tx`update club.state set events=${tx.json(events)} where id=1`
   }
   return view(events,role)
+ }).catch(err=>{
+  if(err.code||err.name==='PostgresError'){
+   console.error('Database error',err.code)
+   throw Error('No se pudo acceder a los eventos. Volvé a intentar en unos minutos.')
+  }
+  throw err
  })
 }
 export default async function handler(req,res){
