@@ -1,5 +1,8 @@
 export const types=['Cancha Abierta','Torneo Americano','Torneo Escalera']
 export const categories=['Mixto','Damas','Caballeros']
+export const levels=[4,5,6,7]
+export const levelLabel=n=>({4:'4ta',5:'5ta',6:'6ta',7:'7ma'})[n]
+export const levelSummary=e=>(e.levels??levels).length===4?'4ta a 7ma':e.levels.map(levelLabel).join(' · ')
 export const modes=['Todos contra todos','Por puntos']
 export function check(ok,msg='Datos inválidos'){if(!ok)throw new Error(msg)}
 export function score(e,sets){
@@ -68,9 +71,11 @@ export function ladder(e,z){
 }
 export function schedule(e){
  const slots=[]
+ const offset=e.matches.reduce((last,m)=>Math.max(last,m.fixed?.slot??0),0)
  return e.matches.map(m=>{
+  if(m.fixed)return {...m,...m.fixed}
   let slot=slots.findIndex(s=>s.r===m.r&&s.used<e.courts)
   if(slot<0)slot=slots.push({r:m.r,used:0})-1
-  return {...m,slot:slot+1,court:++slots[slot].used}
+  return {...m,slot:offset+slot+1,court:++slots[slot].used}
  })
 }

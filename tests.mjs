@@ -3,7 +3,47 @@ import assert from 'node:assert/strict'
 import {change,view,demo} from './events.mjs'
 import {types,modes,score,schedule,fixture,ladder,standings} from './rules.mjs'
 const settings={action:'create',title:'Copa',type:types[2],category:'Mixto',date:'2099-01-01',time:'19:00',sets:1,games:4,mini:true,capacity:8,courts:1,cost:0,conditions:'',prize:''}
-const people=demo()[0].people.slice(0,8)
+const people=demo()[0].people.slice(0,8).map((p,i)=>({...p,level:4+i%4}))
+test('Lista privada por defecto, alta por categoría y edición exclusiva de administración',()=>{
+ const db=[]
+ assert.throws(()=>change(db,'admin',{...settings,levels:[]}))
+ assert.throws(()=>change(db,'admin',{...settings,levels:[3,8]}))
+ change(db,'admin',{...settings,levels:[4,5,6]})
+ const e=db[0],id=e.id
+ const register=ps=>change(db,'',{action:'register',id,people:ps})
+ assert.throws(()=>register([{...people[0],level:undefined}]))
+ assert.throws(()=>register([people[3]]))
+ register(people.slice(0,2))
+ register([people[2]])
+ const read=()=>view(db,'')[0]
+ assert.equal(read().roster,undefined)
+ assert.ok(!JSON.stringify(read()).includes(people[0].name))
+ const edit={action:'edit',version:0,id,title:'Copa de verano',conditions:'Nuevas condiciones',prize:'Trofeo',courts:3,levels:[4,5,6],showRoster:true}
+ for(const role of ['','organizador'])assert.throws(()=>change(db,role,edit))
+ assert.throws(()=>change(db,'admin',{...edit,levels:[4,5]}))
+ assert.throws(()=>change(db,'admin',{...edit,courts:0}))
+ change(db,'admin',edit)
+ assert.deepEqual(read().roster,{pairs:[[people[0].name,people[1].name]],singles:[people[2].name]})
+ assert.doesNotMatch(JSON.stringify(read()),/"(phone|uf|people|gender|level)":/)
+ assert.equal(read().courts,3)
+ assert.throws(()=>change(db,'admin',edit))
+ change(db,'admin',{...edit,version:1,showRoster:false})
+ assert.equal(read().roster,undefined)
+ assert.equal(read().count,3)
+})
+test('Cambio de canchas conserva turnos jugados y reprograma solo los pendientes',()=>{
+ const db=demo(),e=db[3]
+ const edit={action:'edit',version:0,id:e.id,title:e.title,conditions:'Nuevo horario',prize:'',courts:1,levels:[4,5,6,7],showRoster:true}
+ const original=schedule(e)
+ change(db,'admin',edit)
+ const updated=schedule(e)
+ assert.deepEqual(updated[0].sets,original[0].sets)
+ assert.equal(updated[0].slot,original[0].slot)
+ assert.equal(updated[0].court,original[0].court)
+ assert.equal(new Set(updated.map(m=>m.slot)).size,updated.length)
+ assert.ok(updated.every(m=>m.court===1))
+ assert.deepEqual(updated.map(m=>m.ids),original.map(m=>m.ids))
+})
 test('Roles, privacidad, cupos, mixto, individuales y dos rondas de escalera',()=>{
  const db=[]
  assert.throws(()=>change(db,'organizador',settings))

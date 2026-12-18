@@ -70,6 +70,18 @@ input[type=checkbox]{display:inline-block;width:18px;height:18px;vertical-align:
 .grid label{margin:5px 0}
 .line{justify-content:space-between;padding:8px 0;gap:12px}
 .link{color:var(--green);padding:0;min-height:32px}
+.edit{margin:0 0 12px}
+.admission{border:0;padding:0;min-width:0;margin:18px 0}
+.admission legend{font-weight:750;padding:0;font-size:14px}
+.admission>div{display:grid;grid-template-columns:repeat(4,1fr) 1.3fr;gap:6px;margin-bottom:8px}
+dialog .admission button[type=button]{padding:0 3px;margin-top:8px;gap:3px;background:white;border:1px solid #b5c7bf;color:var(--green);min-height:42px}
+dialog .admission button[aria-pressed=true]{background:var(--green);color:white;border-color:var(--green)}
+.admission svg{width:14px}
+.roster{padding-left:24px}
+.roster li{padding:10px 0;border-bottom:1px solid var(--line)}
+.roster li::marker{color:var(--green);font-weight:800}
+article .view-list{grid-row:auto;grid-column:auto;padding:0;margin-top:4px;min-height:34px;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:420px){.admission>div{gap:4px}.admission svg{display:none}.admission button{font-size:13px}}
 .error{position:sticky;bottom:0;color:#8c2424;padding:12px;background:#fff0eb;border-radius:10px;margin-top:12px}
 table{width:100%;border-collapse:collapse;font-size:14px}
 td,th{text-align:right;padding:8px 4px;border-bottom:1px solid var(--line)}

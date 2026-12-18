@@ -4,8 +4,8 @@ import {ArrowRight,CalendarDays,Trophy,Clock3,Users,UserRound,LockKeyhole,X,Plus
 import '@fontsource-variable/manrope'
 import './style.css'
 import Invitation from './Invitation.jsx'
-import {Share2} from 'lucide-react'
-import {types,categories,modes,format,today,standings,ladder,schedule,fixture} from './rules.mjs'
+import {Share2,Pencil,Check} from 'lucide-react'
+import {types,categories,modes,format,today,standings,ladder,schedule,fixture,levels,levelLabel,levelSummary} from './rules.mjs'
 const date=(e,opt)=>new Date(e.date+'T12:00').toLocaleDateString('es-AR',opt)
 const price=e=>e.cost?'$'+e.cost.toLocaleString('es-AR')+' por persona':'Gratis'
 const expired=e=>Date.parse(e.date+'T'+e.time+':00-03:00')<=Date.now()
@@ -21,13 +21,64 @@ function Modal({close,children,error,busy}){
  return <dialog ref={ref} onCancel={close}><button className="x" aria-label="Cerrar" onClick={close}><X/></button>{children}
  {error&&<div className="error" role="alert">{error}</div>}{busy&&<p>Guardando…</p>}</dialog>
 }
+function Admission({selected,setSelected,visible=false}){
+ const all=selected.length===levels.length
+ function toggle(n){
+  if(!n)return setSelected(levels)
+  if(all)return setSelected([n])
+  setSelected(selected.includes(n)?selected.filter(v=>v!==n):[...selected,n])
+ }
+ return <><fieldset className="admission">
+ <legend>Categorías de juego admitidas</legend>
+ <div>{[...levels,null].map(n=>{
+  const active=n?!all&&selected.includes(n):all
+  return <button key={n??'all'} type="button" aria-pressed={active} onClick={()=>toggle(n)}>
+   {active&&<Check/>}{n?levelLabel(n):'Todas'}
+  </button>
+ })}</div>
+ <small>{all?'Todas habilitadas. Tocá una para elegir niveles específicos.':selected.length?'Podés seleccionar más de una categoría.':'Elegí al menos una categoría.'}</small>
+ </fieldset>
+ <label><input name="showRoster" type="checkbox" defaultChecked={visible}/>Mostrar «Ver inscriptos» al público</label>
+ <small>Solo se publican nombres, parejas y jugadores sin pareja.</small></>
+}
+function Edit({e,send,back}){
+ const [selected,setSelected]=state(e.levels)
+ const [version]=state(e.version??0)
+ return <form onSubmit={async ev=>{
+  ev.preventDefault()
+  const b=values(ev.currentTarget)
+  const courts=Number(b.courts)
+  if(courts!==e.courts&&e.matches.length&&!confirm('Se redistribuirán los partidos pendientes. Los que ya tienen resultado conservarán su turno y cancha. ¿Guardar?'))return
+  if(await send({action:'edit',version,...b,courts,levels:selected,showRoster:!!b.showRoster}))back()
+ }}>
+ <h2>Editar torneo</h2>
+ <Field name="title" label="Nombre del evento" maxLength={65} defaultValue={e.title}/>
+ <Field name="courts" label="Canchas disponibles" type="number" min="1" max="32" defaultValue={e.courts} readOnly={e.status==='done'}/>
+ <label>Descripción y condiciones<textarea name="conditions" rows="4" maxLength={600} defaultValue={e.conditions}/></label>
+ <Field name="prize" label="Premio o beneficio (opcional)" maxLength={200} required={false} defaultValue={e.prize}/>
+ <Admission selected={selected} setSelected={setSelected} visible={e.showRoster}/>
+ <button disabled={!selected.length}>Guardar cambios</button>
+ <button type="button" className="light" onClick={back}>Volver sin guardar</button></form>
+}
+function Roster({e}){
+ const roster=e.roster
+ if(!roster)return <p>La lista ya no está disponible.</p>
+ return <><h2>Inscriptos · {e.count}/{e.capacity}</h2>
+ <p>{e.title} · {date(e,{dateStyle:'medium'})} · {e.time} hs</p>
+ {!e.count&&<p>Todavía no hay inscriptos.</p>}
+ {roster.pairs.length>0&&<><h3>{e.rounds?'Parejas iniciales':'Parejas confirmadas'} ({roster.pairs.length})</h3>
+ <ol className="roster">{roster.pairs.map(([a,b],i)=><li key={i}>{a} / {b}</li>)}</ol></>}
+ {roster.singles.length>0&&<><h3>Buscan pareja ({roster.singles.length})</h3>
+ <ul className="roster">{roster.singles.map((name,i)=><li key={i}>{name}</li>)}</ul></>}</>
+}
 function Create({send}){
+ const [selected,setSelected]=state(levels)
  const [sets,S]=state(1),[games,G]=state(4),[type,T]=state(types[0])
  return <form onSubmit={ev=>{
  ev.preventDefault()
  const b=values(ev.target)
  for(const k of ['cost','capacity','courts'])b[k]=Number(b[k])
- send({action:'create',...b,type,sets,games,mini:!!b.mini,required:!!b.required})
+ send({action:'create',...b,type,sets,games,mini:!!b.mini,required:!!b.required,levels:selected,showRoster:!!b.showRoster})
  }}>
  <h2>Nuevo evento</h2>
  <Field name="title" label="Nombre del evento" maxLength={65}/>
@@ -39,14 +90,15 @@ function Create({send}){
  <Select label="Games por set" items={sets===3?[6]:[4,5,6]} value={games} onChange={e=>G(+e.target.value)}/></div>
  {games===4&&<label><input type="checkbox" name="mini" defaultChecked/>En 2–2, mini tiebreak a 5 para definir el partido</label>}
  <label><input type="checkbox" name="required"/>Inscripción obligatoria en pareja</label>
+ <Admission selected={selected} setSelected={setSelected}/>
  {type===types[2]&&<p>Las parejas rotan después de la primera ronda. Armá zonas de 4, 8 o 12 jugadores, o más en múltiplos de 4.</p>}
  <Field label="Costo por persona en pesos (0 si es gratis)" name="cost" type="number" min="0" defaultValue="0"/>
  <Field label="Premio o beneficio (opcional)" name="prize" maxLength={200} required={false}/>
  <label>Condiciones<textarea name="conditions" maxLength={600} defaultValue="Exclusivo para socios de Campo Chico."/></label>
- <button>Publicar evento <ArrowRight/></button></form>
+ <button disabled={!selected.length}>Publicar evento <ArrowRight/></button></form>
 }
 function Details({e}){
- return <><h2>{e.title}</h2><b>{date(e,{dateStyle:'full'})} · {e.time} hs</b><p>{e.type} · {e.category} · {e.courts} canchas<br/>{format(e)}<br/>{e.required?'Inscripción en pareja':'Individual o en pareja'} · {price(e)}</p>
+ return <><h2>{e.title}</h2><b>{date(e,{dateStyle:'full'})} · {e.time} hs</b><p>{e.type} · {e.category} · {e.courts} {e.courts===1?'cancha':'canchas'}<br/>Categorías admitidas · <b>{levelSummary(e)}</b><br/>{format(e)}<br/>{e.required?'Inscripción en pareja':'Individual o en pareja'} · {price(e)}</p>
  {e.type===types[2]&&<p>Las parejas rotan por ranking a partir de la segunda ronda.</p>}
  <p>{e.conditions}</p><p><Medal/> {e.prize||'Sin premios'}</p></>
 }
@@ -56,16 +108,18 @@ function Register({e,send}){
  return <><Details e={e}/>{e.status==='open'&&!expired(e)&&e.count<e.capacity?<form onSubmit={ev=>{
  ev.preventDefault()
  const data=values(ev.target)
- send({action:'register',people:Array.from({length:pair?2:1},(_,i)=>({name:data['name'+i],phone:data['phone'+i],uf:data['uf'+i],gender:mixed?data['gender'+i]:e.category==='Damas'?'Mujer':'Hombre'}))})
+ send({action:'register',people:Array.from({length:pair?2:1},(_,i)=>({name:data['name'+i],phone:data['phone'+i],uf:data['uf'+i],level:Number(data['level'+i]),gender:mixed?data['gender'+i]:e.category==='Damas'?'Mujer':'Hombre'}))})
  }}>
  {!e.required&&e.capacity-e.count>=2&&<label><input type="checkbox" checked={pair} onChange={ev=>P(ev.target.checked)}/>Me anoto con pareja</label>}
  {!pair&&<p>El organizador te asignará pareja según disponibilidad.</p>}
  {mixed&&pair&&<b>Mixto requiere un hombre y una mujer.</b>}
  {(pair?[0,1]:[0]).map(i=><section key={i}><h3>{i?'Tu pareja':'Tus datos'}</h3>
  <Field label="Nombre y apellido" name={'name'+i} maxLength={60} minLength={3}/>
+ <label>Categoría de juego<span className="select"><select name={'level'+i} required key={e.levels.join()} defaultValue={e.levels.length===1?e.levels[0]:''}>
+ <option value="" disabled>Elegí tu categoría</option>{e.levels.map(n=><option value={n} key={n}>{levelLabel(n)}</option>)}</select><ChevronDown/></span></label>
  <div className="grid"><Field label="UF" name={'uf'+i} maxLength={15}/><Field label="Celular" type="tel" name={'phone'+i}/></div>
  {mixed&&<Select label="Género" items={['Hombre','Mujer']} defaultValue={i?'Mujer':'Hombre'} name={'gender'+i}/>}</section>)}
- <p>La UF y el celular solo son visibles para la organización. Los nombres aparecen en los partidos.</p>
+ <p>La organización ve la UF, el celular y la categoría individual. Los nombres aparecen en los partidos y pueden figurar en la lista pública de inscriptos.</p>
  <label><input required type="checkbox"/>Acepto las condiciones y tengo permiso para registrar estos datos.</label><button>Confirmar inscripción <ArrowRight/></button>
  </form>:<b>{e.count===e.capacity?'Cupo completo':'Inscripciones cerradas'}</b>}</>
 }
@@ -73,7 +127,8 @@ function Board({e,send}){
  const teams=id=>e.teams.find(t=>t.id===id)
  const last=e.matches.at(-1).r
  const [edit,E]=state(-1)
- return <><h2>{e.title}</h2><p>{format(e)}</p>
+ return <><h2>{e.title}</h2><b>{e.category} · {levelSummary(e)} · {e.courts} {e.courts===1?'cancha':'canchas'}</b>
+ {e.conditions&&<p>{e.conditions}</p>}<p>{format(e)}</p>
  <p>{e.rounds?'Escalera · 3 puntos por victoria individual. Los mejores de cada zona suben a las primeras canchas.':e.mode===modes[1]?'Se suma un punto por game ganado. El mini tiebreak cuenta como 3–2.':'Todos contra todos · 3 puntos por victoria.'} Desempate por diferencia de games. Si persiste, comparten posición.</p>
  {[...new Set(e.teams.map(t=>t.zone))].map(z=><section key={z}><h3>Zona {z}</h3>
  <table><thead><tr><th>{e.rounds?'Jugador':'Pareja'}</th><th>PJ</th><th>Dif.</th><th>Pts.</th></tr></thead><tbody>
@@ -95,7 +150,7 @@ function Board({e,send}){
  {send&&e.status==='live'&&e.matches.every(m=>m.sets)&&<button onClick={()=>send({action:last<e.rounds?'next':'finish'})}>{last<e.rounds?'Generar siguiente ronda':'Finalizar evento'}</button>}</>
 }
 const canInvite=e=>e.status==='open'&&!expired(e)&&e.count<e.capacity
-function Manage({e,send,admin,invite}){
+function Manage({e,send,admin,invite,edit}){
  const [mode,M]=state(modes[0]),[rounds,R]=state(3),[zones,Z]=state({})
  const free=e.people.filter(p=>!e.teams.some(t=>t.ids.includes(p.id)))
  const esc=e.type===types[2]
@@ -115,17 +170,18 @@ function Manage({e,send,admin,invite}){
  if(slots)estimate=slots+' turnos · aprox. '+slots*(e.sets===3?90:e.mini?20:e.games===4?25:e.games===5?30:40)+' min con cambios de cancha'
  }catch(err){estimate=err.message}
  const setup=['open','closed'].includes(e.status)
- return <>{e.matches.length?<Board e={e} send={send}/>:<Details e={e}/>}
+ return <>{admin&&e.status!=='cancelled'&&<button className="link edit" onClick={edit}><Pencil/>Editar torneo</button>}
+ {e.matches.length?<Board e={e} send={send}/>:<Details e={e}/>}
  {admin&&e.status==='done'&&<button onClick={()=>send({action:'correct'})}>Reabrir resultados</button>}
  {canInvite(e)&&<button onClick={invite}><Share2/>Invitación por WhatsApp</button>}
  {setup&&<button className="light" onClick={()=>send({action:e.status==='open'?'close':'reopen'})}>{e.status==='open'?'Cerrar inscripción y armar zonas':'Reabrir inscripción'}</button>}
  {e.status==='closed'&&<>
  {esc&&e.count%4!==0&&<p role="alert">Faltan {4-e.count%4} para completar un grupo de cuatro. Reabrí la inscripción o ajustá las bajas antes de publicar.</p>}
  {free.length>0&&<form onSubmit={ev=>{ev.preventDefault();send({action:'pair',ids:new FormData(ev.target).getAll('player')})}}>
- <h3>Sin pareja · elegí dos</h3>{free.map(p=><label key={p.id}><input type="checkbox" value={p.id} name="player"/>{p.name} · {p.gender}</label>)}
+ <h3>Sin pareja · elegí dos</h3>{free.map(p=><label key={p.id}><input type="checkbox" value={p.id} name="player"/>{p.name} · {p.gender} · {levelLabel(p.level)||'Sin categoría'}</label>)}
  <button>Formar pareja</button></form>}
  <h3>Parejas y zonas por nivel</h3><p>Usá el mismo nombre de zona para quienes van a jugar entre sí.</p>
- {e.teams.map(t=><div key={t.id} className="line"><span>{t.name}<button className="link" onClick={()=>send({action:'split',team:t.id})}>Separar</button></span><input aria-label={'Zona de '+t.name} style={{width:105}} maxLength={24} value={zoneMap[t.id]} onChange={ev=>Z({...zones,[t.id]:ev.target.value})}/></div>)}
+ {e.teams.map(t=><div key={t.id} className="line"><span>{t.name}<br/><small>{t.ids.map(id=>levelLabel(e.people.find(p=>p.id===id)?.level)||'Sin categoría').join(' / ')}</small><button className="link" onClick={()=>send({action:'split',team:t.id})}>Separar</button></span><input aria-label={'Zona de '+t.name} style={{width:105}} maxLength={24} value={zoneMap[t.id]} onChange={ev=>Z({...zones,[t.id]:ev.target.value})}/></div>)}
  {!free.length&&e.teams.length>=2&&<section>
  {esc?<b>Escalera por ranking individual</b>:<Select label="¿Cómo se juega en cada zona?" items={modes} value={mode} onChange={ev=>M(ev.target.value)}/>}
  {(esc||mode===modes[1])&&<Field label="Rondas" type="number" min="1" max="24" value={rounds} onChange={ev=>R(+ev.target.value)}/>}
@@ -133,7 +189,7 @@ function Manage({e,send,admin,invite}){
  <b>{estimate}</b><button disabled={!valid} onClick={()=>confirm('¿Publicar los cruces? Las parejas y zonas quedarán cerradas.')&&send({action:'start',mode,rounds,zones:zoneMap})}>Publicar partidos</button></section>}
  </>}
  <h3>Inscriptos ({e.count}/{e.capacity})</h3>
- {e.people.map(p=><div className="line" key={p.id}><span>{p.name} · UF {p.uf}<br/><a href={'tel:'+p.phone}>{p.phone}</a></span>{setup&&<button aria-label="Dar de baja" className="link" onClick={()=>confirm('¿Dar de baja a '+p.name+(e.required?' y su pareja':'')+'?')&&send({action:'remove',player:p.id})}><Trash2/></button>}</div>)}
+ {e.people.map(p=><div className="line" key={p.id}><span>{p.name} · {levelLabel(p.level)||'Sin categoría'} · UF {p.uf}<br/><a href={'tel:'+p.phone}>{p.phone}</a></span>{setup&&<button aria-label="Dar de baja" className="link" onClick={()=>confirm('¿Dar de baja a '+p.name+(e.required?' y su pareja':'')+'?')&&send({action:'remove',player:p.id})}><Trash2/></button>}</div>)}
  {setup&&admin&&<button className="light" onClick={()=>confirm('¿Cancelar este evento?')&&send({action:'cancel'})}>Cancelar evento</button>}</>
 }
 function App(){
@@ -185,9 +241,10 @@ function App(){
  const full=x.count===x.capacity,can=x.status==='open'&&!full&&!expired(x)
  return <article key={x.id}>
  <div className="date"><strong>{x.date.slice(-2)}</strong>{date(x,{month:'short'}).replace('.','')}</div>
- <div className="info"><div className="title"><h3>{x.title}</h3><small className={'tag c'+categories.indexOf(x.category)}>{x.category}</small></div>
+ <div className="info"><div className="title"><h3>{x.title}</h3><small className={'tag c'+categories.indexOf(x.category)}>{x.category}</small><small>{levelSummary(x)}</small></div>
  <div className="meta"><span><Clock3/>{date(x,{weekday:'long'})} · {x.time} hs</span><span><Users/>{x.required?'En pareja':'Individual o pareja'}</span><span>{price(x)}</span></div></div>
- <div className="capacity">{page===0?<><div><b>{x.count}/{x.capacity}</b> inscriptos</div><progress value={x.count} max={x.capacity}/></>:<b>{labels[x.status]}</b>}</div>
+ <div className="capacity">{page===0?<><div><b>{x.count}/{x.capacity}</b> inscriptos</div><progress value={x.count} max={x.capacity}/></>:<b>{labels[x.status]}</b>}
+ {page!==2&&x.roster&&<button className="link view-list" onClick={()=>open('roster',x)}>Ver inscriptos</button>}</div>
  <button onClick={()=>open(['register','board','manage'][page],x)}>{page===2?'Gestionar':page===1?'Resultados':can?'Inscribirme':'Ver detalle'} <ArrowRight/></button></article>
  })}
  <footer>Campo Chico Country Club · Pádel {local&&' · Entorno local con eventos de ejemplo'}</footer>
@@ -198,7 +255,9 @@ function App(){
  {modal==='create'&&admin&&<Create send={send}/>}
  {modal==='register'&&e&&<Register e={e} send={send}/>}
  {modal==='board'&&e&&<Board e={e}/>}
- {modal==='manage'&&e&&role&&<Manage e={e} send={send} admin={admin} invite={()=>open('invite',e)}/>}
+ {modal==='roster'&&e&&<Roster e={e}/>}
+ {modal==='edit'&&e&&admin&&<Edit e={e} send={send} back={()=>open('manage',e)}/>}
+ {modal==='manage'&&e&&role&&<Manage e={e} send={send} admin={admin} invite={()=>open('invite',e)} edit={()=>open('edit',e)}/>}
  {modal==='invite'&&e&&role&&(canInvite(e)?<Invitation e={e} local={local} ai={data.ai} back={()=>open('manage',e)}/>:<p>La inscripción ya no está disponible.</p>)}
  </Modal>}</>
 }

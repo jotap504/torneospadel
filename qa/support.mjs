@@ -17,7 +17,7 @@ export function config(type,category,f,courts,pairs,required){
  date:'2099-04-18',time:'16:30',cost:required?2500:0,conditions:'Solo socios',prize:'Medallas'}
 }
 export function player(i,category){
- return {name:'Socio '+String(i).padStart(3,'0'),uf:String(100+i),phone:String(1100000000+i),gender:(category==='Damas'||category==='Mixto'&&i%2)?'Mujer':'Hombre'}
+ return {name:'Socio '+String(i).padStart(3,'0'),uf:String(100+i),phone:String(1100000000+i),level:4+i%4,gender:(category==='Damas'||category==='Mixto'&&i%2)?'Mujer':'Hombre'}
 }
 export function example(e,i){
  let sets=e.sets===3?(i%3?[[6,0],[4,6],[7,6]]:[[6,4],[7,5]]):e.mini?[i%3?[5,4]:[4,0]]:e.games===6?[[7,6]]:[[e.games,i%e.games]]

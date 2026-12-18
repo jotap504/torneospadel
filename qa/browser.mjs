@@ -54,6 +54,18 @@ await isolated(async (url,reset,root)=>{
    for(const k in e)assert.equal(saved[k],e[k],k)
    if(index===0){
     await click('Gestionar')
+    await click('Editar torneo')
+    await field('courts',2)
+    await field('conditions','Inscripción de 4ta y 5ta')
+    await click('4ta')
+    await click('5ta')
+    await p.locator('[name=showRoster]').check()
+    await click('Guardar cambios')
+    await wait('Editar torneo')
+    const updated=await state()
+    assert.deepEqual(updated.levels,[4,5])
+    assert.equal(updated.courts,2)
+    assert.equal(updated.conditions,'Inscripción de 4ta y 5ta')
     await click('Invitación por WhatsApp')
     const image=p.locator('dialog img')
     await image.waitFor()
@@ -73,6 +85,11 @@ await isolated(async (url,reset,root)=>{
     await p.goto(url+'/?evento='+saved.id)
     await p.waitForSelector('dialog input[name=name0]')
     await click('Cerrar')
+    await click('Ver inscriptos')
+    await p.getByText('Todavía no hay inscriptos.').waitFor()
+    await click('Cerrar')
+   }else{
+    assert.equal(await button('Ver inscriptos').count(),0)
    }
    // Optional cases combine pair and single registrations.
    const singles=required?0:index===0?pairs*2:4
@@ -82,6 +99,9 @@ await isolated(async (url,reset,root)=>{
     if(pair&&!required)await p.getByText('Me anoto con pareja').click()
     for(let j=0;j<(pair?2:1);j++){
      const a=player(i++,e.category)
+     const choice=p.locator('[name=level'+j+']')
+     if(index===0)assert.deepEqual(await choice.locator('option').allTextContents(),['Elegí tu categoría','4ta','5ta'])
+     await choice.selectOption(String(index===0?4+a.level%2:a.level))
      for(const k of ['name','uf','phone'])await field(k+j,a[k])
      if(c===0)await p.locator('[name=gender'+j+']').selectOption(a.gender)
     }
@@ -90,8 +110,15 @@ await isolated(async (url,reset,root)=>{
     await click('Volver a eventos')
    }
    await wait('Ver detalle')
+   if(index===0){
+    await click('Ver inscriptos')
+    assert.equal(await p.locator('ul.roster li').count(),e.capacity)
+    await click('Cerrar')
+   }
    await login('organizador')
    await click('Gestionar')
+   await wait('Cerrar inscripción y armar zonas')
+   assert.equal(await button('Editar torneo').count(),0)
    await click('Cerrar inscripción y armar zonas')
    await wait('Reabrir inscripción')
    for(let left=singles;left;left-=2){
@@ -133,7 +160,12 @@ await isolated(async (url,reset,root)=>{
    await wait('Acceso staff')
    await p.reload()
    await click('Resultados')
-   await p.locator('article button').click()
+   if(index===0){
+    await click('Ver inscriptos')
+    assert.equal(await p.locator('ol.roster li').count(),pairs)
+    await click('Cerrar')
+   }
+   await p.locator('article button').filter({hasText:'Resultados'}).click()
    await p.waitForSelector('table td')
    const final=await state()
    assert.equal(final.matches.length,n)

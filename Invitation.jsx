@@ -1,6 +1,6 @@
 import React,{useState,useEffect} from 'react'
 import {Share2,Download,Copy,RefreshCw,Sparkles} from 'lucide-react'
-import {format} from './rules.mjs'
+import {format,levelSummary} from './rules.mjs'
 
 async function picture(src){
  const image=new Image()
@@ -74,15 +74,16 @@ export default function Invitation({e,ai,local,back}){
  const entry=e.required?'Inscripción en pareja':'Inscripción individual o en pareja'
  const price=e.cost?'$'+e.cost.toLocaleString('es-AR')+' por persona':'Actividad gratuita'
  const link=local?'':location.origin+'/?evento='+encodeURIComponent(e.id)
- const message=['🎾 *'+e.title+'* · Campo Chico Country Club',e.type+' · '+e.category,'📅 '+day+' de '+e.date.slice(0,4)+' · '+e.time+' hs',entry+' · '+price,format(e),e.prize&&'🏆 '+e.prize,e.conditions,link&&'Inscribite acá 👉 '+link].filter(Boolean).join('\n')
+ const category=e.category+' · '+levelSummary(e)
+ const message=['🎾 *'+e.title+'* · Campo Chico Country Club',e.type+' · '+category,'📅 '+day+' de '+e.date.slice(0,4)+' · '+e.time+' hs',entry+' · '+price,format(e),e.prize&&'🏆 '+e.prize,e.conditions,link&&'Inscribite acá 👉 '+link].filter(Boolean).join('\n')
  useEffect(()=>{
   let active=true,url
   setItem(null)
-  poster(src,e.title,e.category,day,e.time,entry,price,e.prize).then(file=>{
+  poster(src,e.title,category,day,e.time,entry,price,e.prize).then(file=>{
    if(active){url=URL.createObjectURL(file);setItem({file,url})}
   }).catch(()=>{if(active)setNotice('No se pudo armar la imagen. Probá con otro fondo.')})
   return ()=>{active=false;if(url)URL.revokeObjectURL(url)}
- },[src,e.title,e.category,day,e.time,entry,price,e.prize])
+ },[src,e.title,category,day,e.time,entry,price,e.prize])
  async function generate(){
   setBusy(true);setNotice('')
   try{

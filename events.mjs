@@ -1,5 +1,9 @@
 import {randomUUID as uid} from 'node:crypto'
-import {categories,types,modes,check,fixture,score,today,ladder} from './rules.mjs'
+import {categories,types,modes,check,fixture,score,today,ladder,levels,schedule} from './rules.mjs'
+function allowedLevels(selected=levels){
+ check(Array.isArray(selected)&&selected.length>0&&selected.every(n=>levels.includes(n)),'Elegí al menos una categoría de 4ta a 7ma')
+ return levels.filter(n=>selected.includes(n))
+}
 const str=(v,n=100)=>{check(typeof v==='string'&&v.trim().length<=n,'Revisá la longitud del texto');return v.trim()}
 const compatible=(e,p)=>e.category!=='Mixto'||p.length===1||p[0].gender!==p[1].gender
 export function change(db,role,b){
@@ -15,10 +19,29 @@ export function change(db,role,b){
   check(type!==types[2]||capacity%4===0,'Para Escalera el cupo debe ser múltiplo de cuatro jugadores')
   const title=str(b.title,65)
   check(title,'Falta el nombre')
-  db.push({id:uid(),title,type,category,date,time,sets,games,capacity,courts,required:!!required,mini:!!mini,cost,conditions:str(b.conditions,600),prize:str(b.prize,200),status:'open',people:[],teams:[],matches:[]})
+  db.push({id:uid(),title,type,category,date,time,sets,games,capacity,courts,required:!!required,mini:!!mini,cost,conditions:str(b.conditions,600),prize:str(b.prize,200),levels:allowedLevels(b.levels),showRoster:b.showRoster===true,status:'open',people:[],teams:[],matches:[]})
   return
  }
  check(e,'No se encontró el evento')
+ if(b.action==='edit'){
+  check(admin,'Solo administración puede editar el evento')
+  check(e.status!=='cancelled','El evento está cancelado')
+  check(b.version===(e.version??0),'Otra persona editó el evento. Cerrá y volvé a abrir la edición.')
+  const title=str(b.title,65),conditions=str(b.conditions,600),prize=str(b.prize,200)
+  const selected=allowedLevels(b.levels)
+  check(title&&typeof b.showRoster==='boolean','Revisá el nombre y la visibilidad')
+  check(Number.isInteger(b.courts)&&b.courts>=1&&b.courts<=32,'Elegí de 1 a 32 canchas')
+  check(e.status!=='done'||b.courts===e.courts,'El evento ya finalizó')
+  check(e.people.every(p=>!p.level||selected.includes(p.level)),'No se puede quitar una categoría con jugadores inscriptos.')
+  if(b.courts!==e.courts&&e.matches.length){
+   const played=schedule(e)
+   e.matches.forEach((match,i)=>{
+    if(match.sets)match.fixed={slot:played[i].slot,court:played[i].court}
+   })
+  }
+  Object.assign(e,{title,conditions,prize,courts:b.courts,levels:selected,showRoster:b.showRoster,version:b.version+1})
+  return
+ }
  const person=id=>e.people.find(p=>p.id===id)
  const free=id=>person(id)&&!e.teams.some(t=>t.ids.includes(id))
  function pair(ids){
@@ -34,7 +57,8 @@ export function change(db,role,b){
    check(e.category==='Mixto'||gender===(e.category==='Damas'?'Mujer':'Hombre'),'Revisá la categoría')
    check(!e.people.some(x=>x.phone===phone||x.uf.toLowerCase()===uf.toLowerCase()&&x.name.toLowerCase()===name.toLowerCase()),'Ya hay una inscripción con esos datos')
    if(e.category==='Mixto')check(e.people.filter(x=>x.gender===gender).length<e.capacity/2,'No quedan lugares para '+gender.toLowerCase()+' en mixto')
-   const player={id:uid(),name,phone,uf,gender}
+   check((e.levels??levels).includes(p.level),'Elegí una categoría habilitada para cada jugador')
+   const player={id:uid(),name,phone,uf,gender,level:p.level}
    e.people.push(player)
    return player
   })
@@ -106,7 +130,18 @@ export function change(db,role,b){
  check(false,'Acción no disponible. Actualizá la página.')
 }
 export function view(db,role){
- return db.map(({people,teams,...e})=>({...e,count:people.length,...(role?{people}:{}),teams:role||e.matches.length?teams.map(t=>({...t,names:t.ids.map(id=>people.find(p=>p.id===id).name),name:t.ids.map(id=>people.find(p=>p.id===id).name).join(' / ')})):[]}))
+ return db.map(({people,teams,...e})=>{
+  const names=new Map(people.map(p=>[p.id,p.name]))
+  const pairNames=t=>t.ids.map(id=>names.get(id))
+  const result={...e,levels:e.levels??levels,count:people.length,...(role?{people}:{}),
+   teams:role||e.matches.length?teams.map(t=>({...t,names:pairNames(t),name:pairNames(t).join(' / ')})):[]}
+  if(e.showRoster===true&&e.status!=='cancelled'){
+   const initial=e.rounds?teams.slice(0,people.length/2):teams
+   const paired=new Set(initial.flatMap(t=>t.ids))
+   result.roster={pairs:initial.map(pairNames),singles:people.filter(p=>!paired.has(p.id)).map(p=>p.name)}
+  }
+  return result
+ })
 }
 export function demo(){
  const names=['Emma Costa','Juan Ruiz','Inés Gil','Pablo Sol','Ana Vidal','Leo Paz','Eva Mora','Fede Rey','Luz Pérez','Martín Díaz','Julia Ríos','Pedro Cruz','Sol García','Tomás Luna','Clara Vera','José Rico']

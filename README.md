@@ -8,6 +8,12 @@ El primer inicio genera accesos.local.json. Los usuarios de Acceso staff son adm
 
 ## Jornada
 
+En **Gestión → Gestionar → Editar torneo**, el administrador puede cambiar el nombre, la descripción y condiciones, el premio, la cantidad de canchas, los niveles admitidos y la visibilidad de la lista. Cuando ya se cargaron resultados, cambiar las canchas conserva los turnos jugados y distribuye los partidos pendientes a partir del siguiente turno. Las canchas quedan bloqueadas al finalizar.
+
+La lista pública está desactivada por defecto. Al activar **Mostrar «Ver inscriptos» al público**, cualquier visitante puede ver nombres, parejas y jugadores que buscan compañero. En Escalera aparecen las parejas iniciales. Los partidos y sus resultados siguen siendo públicos independientemente de la lista. Solo la organización ve la UF, el celular y el nivel individual.
+
+El nivel se declara por jugador al inscribirse. Seleccioná de 4ta a 7ma, una o varias, o elegí Todas. No se pueden quitar categorías con jugadores ya anotados en ellas. Los eventos anteriores aceptan todas hasta que se editen y conservan las inscripciones previas sin asignarles un nivel.
+
 1. Administración publica eventos y puede cancelarlos antes de publicar los cruces. Ambos perfiles pueden organizar y cargar resultados. El organizador tiene acceso a todos los eventos.
 2. El socio elige el evento y completa los datos. El celular debe ser distinto para cada jugador. La UF se declara, no se cruza con el padrón del club. El monto es informativo y el cobro queda a cargo de la organización.
 3. Al completarse el cupo o al llegar el horario se bloquean nuevas altas. En Gestión elegí cerrar inscripción para armar zonas. Podés dar de baja inscriptos antes de iniciar. Si la inscripción es obligatoria en pareja, la baja incluye al compañero.
