@@ -1,0 +1,9 @@
+*.local*
+*.pdf
+*.test.png
+.env*
+node_modules
+dist
+Invitacion-ejemplo.jpg
+qa
+tests.mjs

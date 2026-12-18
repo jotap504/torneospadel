@@ -1,0 +1,205 @@
+import React,{useState as state,useEffect,useRef} from 'react'
+import {createRoot} from 'react-dom/client'
+import {ArrowRight,CalendarDays,Trophy,Clock3,Users,UserRound,LockKeyhole,X,Plus,LogOut,ChevronDown,SlidersHorizontal,MapPin,CheckCircle2,Medal,Trash2} from 'lucide-react'
+import '@fontsource-variable/manrope'
+import './style.css'
+import Invitation from './Invitation.jsx'
+import {Share2} from 'lucide-react'
+import {types,categories,modes,format,today,standings,ladder,schedule,fixture} from './rules.mjs'
+const date=(e,opt)=>new Date(e.date+'T12:00').toLocaleDateString('es-AR',opt)
+const price=e=>e.cost?'$'+e.cost.toLocaleString('es-AR')+' por persona':'Gratis'
+const expired=e=>Date.parse(e.date+'T'+e.time+':00-03:00')<=Date.now()
+const labels={open:'Inscripción abierta',closed:'Inscripción cerrada',live:'En juego',done:'Finalizado',cancelled:'Cancelado'}
+const values=f=>Object.fromEntries(new FormData(f))
+function Select({label,items,...props}){
+ return <label>{label}<span className="select"><select aria-label={label||props.name} {...props}>{items.map(o=><option key={o}>{o}</option>)}</select><ChevronDown size={16}/></span></label>
+}
+function Field({label,...props}){return <label>{label}<input required {...props}/></label>}
+function Modal({close,children,error,busy}){
+ const ref=useRef()
+ useEffect(()=>{ref.current.showModal()},[])
+ return <dialog ref={ref} onCancel={close}><button className="x" aria-label="Cerrar" onClick={close}><X/></button>{children}
+ {error&&<div className="error" role="alert">{error}</div>}{busy&&<p>Guardando…</p>}</dialog>
+}
+function Create({send}){
+ const [sets,S]=state(1),[games,G]=state(4),[type,T]=state(types[0])
+ return <form onSubmit={ev=>{
+ ev.preventDefault()
+ const b=values(ev.target)
+ for(const k of ['cost','capacity','courts'])b[k]=Number(b[k])
+ send({action:'create',...b,type,sets,games,mini:!!b.mini,required:!!b.required})
+ }}>
+ <h2>Nuevo evento</h2>
+ <Field name="title" label="Nombre del evento" maxLength={65}/>
+ <div className="grid"><Select label="Evento" items={types} value={type} onChange={e=>T(e.target.value)}/><Select name="category" label="Categoría" items={categories}/>
+ <Field type="date" min={today()} name="date" label="Fecha"/><Field type="time" name="time" label="Hora de inicio"/>
+ <Field type="number" name="courts" min="1" max="32" label="Canchas disponibles" defaultValue="2"/>
+ <Field type="number" name="capacity" min="4" max="128" step={type===types[2]?4:2} label="Cupo de jugadores" defaultValue="16"/>
+ <Select label="Sets (al mejor de)" items={[1,3]} value={sets} onChange={e=>{S(+e.target.value);G(+e.target.value===3?6:4)}}/>
+ <Select label="Games por set" items={sets===3?[6]:[4,5,6]} value={games} onChange={e=>G(+e.target.value)}/></div>
+ {games===4&&<label><input type="checkbox" name="mini" defaultChecked/>En 2–2, mini tiebreak a 5 para definir el partido</label>}
+ <label><input type="checkbox" name="required"/>Inscripción obligatoria en pareja</label>
+ {type===types[2]&&<p>Las parejas rotan después de la primera ronda. Armá zonas de 4, 8 o 12 jugadores, o más en múltiplos de 4.</p>}
+ <Field label="Costo por persona en pesos (0 si es gratis)" name="cost" type="number" min="0" defaultValue="0"/>
+ <Field label="Premio o beneficio (opcional)" name="prize" maxLength={200} required={false}/>
+ <label>Condiciones<textarea name="conditions" maxLength={600} defaultValue="Exclusivo para socios de Campo Chico."/></label>
+ <button>Publicar evento <ArrowRight/></button></form>
+}
+function Details({e}){
+ return <><h2>{e.title}</h2><b>{date(e,{dateStyle:'full'})} · {e.time} hs</b><p>{e.type} · {e.category} · {e.courts} canchas<br/>{format(e)}<br/>{e.required?'Inscripción en pareja':'Individual o en pareja'} · {price(e)}</p>
+ {e.type===types[2]&&<p>Las parejas rotan por ranking a partir de la segunda ronda.</p>}
+ <p>{e.conditions}</p><p><Medal/> {e.prize||'Sin premios'}</p></>
+}
+function Register({e,send}){
+ const [pair,P]=state(e.required)
+ const mixed=e.category==='Mixto'
+ return <><Details e={e}/>{e.status==='open'&&!expired(e)&&e.count<e.capacity?<form onSubmit={ev=>{
+ ev.preventDefault()
+ const data=values(ev.target)
+ send({action:'register',people:Array.from({length:pair?2:1},(_,i)=>({name:data['name'+i],phone:data['phone'+i],uf:data['uf'+i],gender:mixed?data['gender'+i]:e.category==='Damas'?'Mujer':'Hombre'}))})
+ }}>
+ {!e.required&&e.capacity-e.count>=2&&<label><input type="checkbox" checked={pair} onChange={ev=>P(ev.target.checked)}/>Me anoto con pareja</label>}
+ {!pair&&<p>El organizador te asignará pareja según disponibilidad.</p>}
+ {mixed&&pair&&<b>Mixto requiere un hombre y una mujer.</b>}
+ {(pair?[0,1]:[0]).map(i=><section key={i}><h3>{i?'Tu pareja':'Tus datos'}</h3>
+ <Field label="Nombre y apellido" name={'name'+i} maxLength={60} minLength={3}/>
+ <div className="grid"><Field label="UF" name={'uf'+i} maxLength={15}/><Field label="Celular" type="tel" name={'phone'+i}/></div>
+ {mixed&&<Select label="Género" items={['Hombre','Mujer']} defaultValue={i?'Mujer':'Hombre'} name={'gender'+i}/>}</section>)}
+ <p>La UF y el celular solo son visibles para la organización. Los nombres aparecen en los partidos.</p>
+ <label><input required type="checkbox"/>Acepto las condiciones y tengo permiso para registrar estos datos.</label><button>Confirmar inscripción <ArrowRight/></button>
+ </form>:<b>{e.count===e.capacity?'Cupo completo':'Inscripciones cerradas'}</b>}</>
+}
+function Board({e,send}){
+ const teams=id=>e.teams.find(t=>t.id===id)
+ const last=e.matches.at(-1).r
+ const [edit,E]=state(-1)
+ return <><h2>{e.title}</h2><p>{format(e)}</p>
+ <p>{e.rounds?'Escalera · 3 puntos por victoria individual. Los mejores de cada zona suben a las primeras canchas.':e.mode===modes[1]?'Se suma un punto por game ganado. El mini tiebreak cuenta como 3–2.':'Todos contra todos · 3 puntos por victoria.'} Desempate por diferencia de games. Si persiste, comparten posición.</p>
+ {[...new Set(e.teams.map(t=>t.zone))].map(z=><section key={z}><h3>Zona {z}</h3>
+ <table><thead><tr><th>{e.rounds?'Jugador':'Pareja'}</th><th>PJ</th><th>Dif.</th><th>Pts.</th></tr></thead><tbody>
+ {(e.rounds?ladder:standings)(e,z).map(t=><tr key={t.id}><td>{t.name}</td><td>{t.pj}</td><td>{t.dif}</td><td><b>{t.pts}</b></td></tr>)}
+ </tbody></table></section>)}
+ <h3>Partidos</h3>
+ {schedule(e).map((m,i)=><section key={i}><small>Zona {m.zone} · Ronda {m.r} · Turno {m.slot} · Cancha {m.court}</small>
+ {m.ids.map((id,j)=><div className="line" key={id}><strong>{teams(id).name}</strong><b>{m.sets?.map(s=>s[j]).join('　')??'–'}</b></div>)}
+ {e.mini&&m.sets?.[0].includes(5)&&<p>Mini tiebreak en 2–2</p>}
+ {send&&e.status==='live'&&(!e.rounds||m.r===last)&&(edit!==i?<button className="light" onClick={()=>E(i)}>{m.sets?'Corregir':'Cargar resultado'}</button>:<form onSubmit={async ev=>{
+ ev.preventDefault()
+ const d=values(ev.target)
+ const sets=Array.from({length:e.sets},(_,k)=>[d[k+'a'],d[k+'b']]).filter(s=>s.some(Boolean)).map(s=>s.map(n=>n===''?-1:+n))
+ if(await send({action:'score',index:i,sets,match:m.ids.join()}))E(-1)
+ }}>
+ {e.mini&&<p>Si llegaron a 2–2, ingresá solo el resultado del mini tiebreak (ej. 5–3).</p>}
+ {Array.from({length:e.sets},(_,k)=><div className="grid" key={k}>{['a','b'].map((v,j)=><Field key={v} name={k+v} label={'Set '+(k+1)+' · Pareja '+(j+1)} type="number" min="0" max="7" required={k<2} defaultValue={m.sets?.[k]?.[j]}/>)}</div>)}
+ <button>Guardar resultado</button></form>)}</section>)}
+ {send&&e.status==='live'&&e.matches.every(m=>m.sets)&&<button onClick={()=>send({action:last<e.rounds?'next':'finish'})}>{last<e.rounds?'Generar siguiente ronda':'Finalizar evento'}</button>}</>
+}
+const canInvite=e=>e.status==='open'&&!expired(e)&&e.count<e.capacity
+function Manage({e,send,admin,invite}){
+ const [mode,M]=state(modes[0]),[rounds,R]=state(3),[zones,Z]=state({})
+ const free=e.people.filter(p=>!e.teams.some(t=>t.ids.includes(p.id)))
+ const esc=e.type===types[2]
+ const zoneMap=Object.fromEntries(e.teams.map(t=>[t.id,zones[t.id]??'A']))
+ let estimate,valid=false
+ try{
+ const teams=e.teams.map(t=>({...t,zone:zoneMap[t.id].trim().toUpperCase()}))
+ if(teams.some(t=>!t.zone))throw Error('Ingresá la zona de cada pareja.')
+ if(esc){
+  if(!Number.isInteger(rounds)||rounds<1||rounds>24)throw Error('Elegí entre 1 y 24 rondas.')
+  for(const z of new Set(teams.map(t=>t.zone))){
+   if(teams.filter(t=>t.zone===z).length%2)throw Error('La zona '+z+' necesita una cantidad par de parejas.')
+  }
+ }
+ const slots=esc?Math.ceil(teams.length/2/e.courts)*rounds:schedule({...e,matches:fixture(teams,mode,rounds)}).at(-1)?.slot
+ valid=Boolean(slots)
+ if(slots)estimate=slots+' turnos · aprox. '+slots*(e.sets===3?90:e.mini?20:e.games===4?25:e.games===5?30:40)+' min con cambios de cancha'
+ }catch(err){estimate=err.message}
+ const setup=['open','closed'].includes(e.status)
+ return <>{e.matches.length?<Board e={e} send={send}/>:<Details e={e}/>}
+ {admin&&e.status==='done'&&<button onClick={()=>send({action:'correct'})}>Reabrir resultados</button>}
+ {canInvite(e)&&<button onClick={invite}><Share2/>Invitación por WhatsApp</button>}
+ {setup&&<button className="light" onClick={()=>send({action:e.status==='open'?'close':'reopen'})}>{e.status==='open'?'Cerrar inscripción y armar zonas':'Reabrir inscripción'}</button>}
+ {e.status==='closed'&&<>
+ {esc&&e.count%4!==0&&<p role="alert">Faltan {4-e.count%4} para completar un grupo de cuatro. Reabrí la inscripción o ajustá las bajas antes de publicar.</p>}
+ {free.length>0&&<form onSubmit={ev=>{ev.preventDefault();send({action:'pair',ids:new FormData(ev.target).getAll('player')})}}>
+ <h3>Sin pareja · elegí dos</h3>{free.map(p=><label key={p.id}><input type="checkbox" value={p.id} name="player"/>{p.name} · {p.gender}</label>)}
+ <button>Formar pareja</button></form>}
+ <h3>Parejas y zonas por nivel</h3><p>Usá el mismo nombre de zona para quienes van a jugar entre sí.</p>
+ {e.teams.map(t=><div key={t.id} className="line"><span>{t.name}<button className="link" onClick={()=>send({action:'split',team:t.id})}>Separar</button></span><input aria-label={'Zona de '+t.name} style={{width:105}} maxLength={24} value={zoneMap[t.id]} onChange={ev=>Z({...zones,[t.id]:ev.target.value})}/></div>)}
+ {!free.length&&e.teams.length>=2&&<section>
+ {esc?<b>Escalera por ranking individual</b>:<Select label="¿Cómo se juega en cada zona?" items={modes} value={mode} onChange={ev=>M(ev.target.value)}/>}
+ {(esc||mode===modes[1])&&<Field label="Rondas" type="number" min="1" max="24" value={rounds} onChange={ev=>R(+ev.target.value)}/>}
+ <p>{esc?'Usá una cantidad par de parejas por zona. Cada victoria suma 3 puntos individuales.':mode===modes[0]?'Cada victoria suma 3 puntos.':'Cada game ganado suma un punto. Usá zonas pares para reducir rondas.'}</p>
+ <b>{estimate}</b><button disabled={!valid} onClick={()=>confirm('¿Publicar los cruces? Las parejas y zonas quedarán cerradas.')&&send({action:'start',mode,rounds,zones:zoneMap})}>Publicar partidos</button></section>}
+ </>}
+ <h3>Inscriptos ({e.count}/{e.capacity})</h3>
+ {e.people.map(p=><div className="line" key={p.id}><span>{p.name} · UF {p.uf}<br/><a href={'tel:'+p.phone}>{p.phone}</a></span>{setup&&<button aria-label="Dar de baja" className="link" onClick={()=>confirm('¿Dar de baja a '+p.name+(e.required?' y su pareja':'')+'?')&&send({action:'remove',player:p.id})}><Trash2/></button>}</div>)}
+ {setup&&admin&&<button className="light" onClick={()=>confirm('¿Cancelar este evento?')&&send({action:'cancel'})}>Cancelar evento</button>}</>
+}
+function App(){
+ const [data,D]=state({events:[]}),[page,P]=state(0),[modal,A]=state(''),[id,I]=state(''),[error,F]=state(''),[busy,B]=state(false),[filter,H]=state('Todas las categorías'),[kind,K]=state('Todos los eventos')
+ const {events,role,local}=data,admin=role==='admin'
+ const seq=useRef(0)
+ const initialEvent=useRef(new URLSearchParams(location.search).get('evento'))
+ function open(name='',event){F('');A(name);I(event?.id)}
+ async function send(b){
+  const n=++seq.current
+  if(b){F('');B(true)}
+  try{
+   const res=await fetch('/api/club',b?{method:'POST',headers:{'Content-Type':'application/json','X-Club':'1'},body:JSON.stringify({id,...b})}:{})
+   const d=await res.json()
+   if(d.error)throw Error(d.error)
+   if(n!==seq.current)return
+   D(d)
+   if(initialEvent.current){
+    const target=d.events.find(x=>x.id===initialEvent.current)
+    initialEvent.current=null
+    const current=new URL(location.href)
+    current.searchParams.delete('evento')
+    history.replaceState(history.state,'',current)
+    if(target)open(target.matches.length?'board':'register',target)
+    else F('No se encontró el evento de la invitación.')
+   }
+   if(b){
+    if(b.action==='register')open('success')
+    if(['create','login','logout'].includes(b.action)){open();P(b.action==='logout'?0:2);H('Todas las categorías');K('Todos los eventos')}
+   }
+   return true
+  }catch(err){F(err.message||'No se pudo conectar. Intentá otra vez.')}
+  finally{if(b)B(false)}
+ }
+ useEffect(()=>{if(!busy){send();const t=setInterval(()=>send(),12000);return()=>clearInterval(t)}},[busy])
+ const e=events.find(x=>x.id===id)
+ const list=events.filter(x=>(page===2|| (page===1?x.matches.length:['open','closed'].includes(x.status)&&!expired(x)))&&(!categories.includes(filter)||filter===x.category)&&(!types.includes(kind)||kind===x.type)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)*(page===0?1:-1))
+ const nav=['Eventos','Resultados',...(role?['Gestión']:[])]
+ return <><header><div className="wrap bar"><img src="/logo.jpg" alt="Campo Chico Country Club"/><strong className="brand">Pádel</strong><nav>{nav.map((v,i)=><button key={v} className={page===i?'active':''} onClick={()=>{P(i);H('Todas las categorías');K('Todos los eventos')}}>{i===0?<CalendarDays/>:i===1?<Trophy/>:<SlidersHorizontal/>}{v}</button>)}</nav>
+ <button className="light access" onClick={()=>role?send({action:'logout'}):open('login')}>{role?<LogOut/>:<UserRound/>}{role?'Salir · '+role:'Acceso staff'}</button></div></header>
+ <main className="wrap">
+ {page===0&&<div className="hero"><div className="eyebrow"><span/> CAMPO CHICO COUNTRY CLUB</div><h1>Pádel <em>Campo Chico</em></h1><p>Inscribite a los torneos internos y seguí los resultados.</p></div>}
+ <div className="toolbar"><h2>{['Próximos eventos','Resultados','Gestión de eventos'][page]}</h2>
+ <div className="filters"><Select items={['Todos los eventos',...types]} name="Tipo de evento" value={kind} onChange={ev=>K(ev.target.value)}/><Select items={['Todas las categorías',...categories]} name="Categoría" value={filter} onChange={ev=>H(ev.target.value)}/></div>
+ {page===2&&admin&&<button onClick={()=>open('create')}><Plus/>Nuevo evento</button>}</div>
+ {error&&!modal&&<p className="error">{error}</p>}
+ {!list.length&&<section>{data.local===undefined?'Cargando eventos…':'No hay eventos para mostrar.'}</section>}
+ {list.map(x=>{
+ const full=x.count===x.capacity,can=x.status==='open'&&!full&&!expired(x)
+ return <article key={x.id}>
+ <div className="date"><strong>{x.date.slice(-2)}</strong>{date(x,{month:'short'}).replace('.','')}</div>
+ <div className="info"><div className="title"><h3>{x.title}</h3><small className={'tag c'+categories.indexOf(x.category)}>{x.category}</small></div>
+ <div className="meta"><span><Clock3/>{date(x,{weekday:'long'})} · {x.time} hs</span><span><Users/>{x.required?'En pareja':'Individual o pareja'}</span><span>{price(x)}</span></div></div>
+ <div className="capacity">{page===0?<><div><b>{x.count}/{x.capacity}</b> inscriptos</div><progress value={x.count} max={x.capacity}/></>:<b>{labels[x.status]}</b>}</div>
+ <button onClick={()=>open(['register','board','manage'][page],x)}>{page===2?'Gestionar':page===1?'Resultados':can?'Inscribirme':'Ver detalle'} <ArrowRight/></button></article>
+ })}
+ <footer>Campo Chico Country Club · Pádel {local&&' · Entorno local con eventos de ejemplo'}</footer>
+ </main>
+ {modal&&<Modal key={modal} close={()=>open()} busy={busy} error={error}>
+ {modal==='login'&&<form onSubmit={ev=>{ev.preventDefault();send({action:'login',...values(ev.target)})}}><h2>Acceso staff</h2><Select label="Usuario" name="user" items={['admin','organizador']}/><Field label="Contraseña" name="password" type="password" autoComplete="current-password"/><button><LockKeyhole/>Ingresar</button></form>}
+ {modal==='success'&&<><CheckCircle2/><h2>¡Inscripción confirmada!</h2><p>Tu inscripción quedó registrada. Consultá los cruces en Resultados cuando se publiquen.</p><button onClick={()=>open()}>Volver a eventos</button></>}
+ {modal==='create'&&admin&&<Create send={send}/>}
+ {modal==='register'&&e&&<Register e={e} send={send}/>}
+ {modal==='board'&&e&&<Board e={e}/>}
+ {modal==='manage'&&e&&role&&<Manage e={e} send={send} admin={admin} invite={()=>open('invite',e)}/>}
+ {modal==='invite'&&e&&role&&(canInvite(e)?<Invitation e={e} local={local} ai={data.ai} back={()=>open('manage',e)}/>:<p>La inscripción ya no está disponible.</p>)}
+ </Modal>}</>
+}
+createRoot(document.querySelector('#root')).render(<App/>)

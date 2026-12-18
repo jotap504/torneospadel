@@ -1,0 +1,1 @@
+Campo Chico Country Club organiza encuentros de pádel internos. En la web móvil el socio busca fecha, cupo y condiciones, se inscribe y consulta resultados. El organizador arma parejas y zonas y carga marcadores. Administración configura los eventos. UF y celular son privados. Se asumen parejas fijas, horarios de Argentina y prioridad para próximos eventos.

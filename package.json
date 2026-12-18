@@ -1,0 +1,27 @@
+{
+  "name": "torneo",
+  "version": "1.0.0",
+  "description": "Gestión de torneos de pádel de Campo Chico Country Club",
+  "scripts": {
+    "test": "node --test tests.mjs",
+    "build": "vite build",
+    "start": "node server.mjs",
+    "test:api": "node qa/matrix.mjs",
+    "test:edges": "node qa/edges.mjs",
+    "test:browser": "npm run build && node qa/browser.mjs",
+    "test:all": "npm test && npm run test:edges && npm run test:api && npm run test:browser"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "lucide-react": "^1.94.0",
+    "playwright": "^1.66.1",
+    "postgres": "^4.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.4"
+  }
+}

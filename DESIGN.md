@@ -1,0 +1,1 @@
+Portal deportivo del club. Cabecera blanca con marca original, fotografía panorámica de pádel, verde pino y acentos amarillo pelota. Manrope, cifras tabulares y fechas destacadas. Agenda de lectura rápida y formularios en diálogos nativos adaptados al celular.

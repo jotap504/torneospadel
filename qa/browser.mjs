@@ -1,0 +1,154 @@
+import {chromium} from 'playwright'
+import fs from 'node:fs'
+import assert from 'node:assert/strict'
+import {config,example,keys,player,modes,audit,isolated} from './support.mjs'
+const exe=process.env.CHROME_PATH||process.env.LOCALAPPDATA+'/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-win64/chrome-headless-shell.exe'
+const cases=[
+ // event, mode, category, format, courts, zone sizes, rounds, require partner
+ [0,0,0,0,1,[3],3,false],
+ [0,1,1,2,2,[4],2,true],
+ [1,0,2,4,3,[3,2],3,true],
+ [1,1,0,1,4,[4,4],2,false],
+ [2,0,0,3,1,[4],3,false],
+ [2,0,1,0,2,[2,4],3,true],
+ [2,0,2,4,3,[6],3,false]
+]
+await isolated(async (url,reset,root)=>{
+ const browser=await chromium.launch(fs.existsSync(exe)?{executablePath:exe}:{})
+ try{
+ for(const [index,[t,m,c,f,courts,groups,rounds,required]] of cases.entries()){
+  reset()
+  const pairs=groups.reduce((a,b)=>a+b),e=config(t,c,f,courts,pairs,required)
+  const p=await browser.newPage({viewport:{width:index%2?1280:390,height:844}})
+  const errors=[]
+  p.on('pageerror',err=>errors.push(err.message))
+  p.on('dialog',d=>d.accept())
+  p.setDefaultTimeout(12000)
+  const button=name=>p.getByRole('button',{name,exact:true}).first()
+  const click=name=>button(name).click()
+  const field=(name,v)=>p.locator('[name="'+name+'"]').fill(String(v))
+  const select=(name,v)=>p.locator("dialog").getByLabel(name,{exact:true}).selectOption({label:String(v)})
+  const wait=async(name)=>button(name).waitFor()
+  const login=async user=>{
+   await click('Acceso staff')
+   await p.locator('[name=user]').selectOption(user)
+   await field('password',keys[user])
+   await click('Ingresar')
+   await wait('Salir · '+user)
+  }
+  const state=async()=> (await (await fetch(url+'/api/club')).json()).events[0]
+  try{
+   await p.goto(url)
+   await login('admin')
+   await click('Nuevo evento')
+   for(const key of ['title','date','time','cost','courts','capacity','conditions','prize'])await field(key,e[key])
+   await select('Evento',e.type)
+   await select('Categoría',e.category)
+   await select('Sets (al mejor de)',e.sets)
+   await select('Games por set',e.games)
+   if(e.games===4&&!e.mini)await p.locator('[name=mini]').uncheck()
+   if(required)await p.locator('[name=required]').check()
+   await click('Publicar evento')
+   await wait('Gestionar')
+   const saved=await state()
+   for(const k in e)assert.equal(saved[k],e[k],k)
+   if(index===0){
+    await click('Gestionar')
+    await click('Invitación por WhatsApp')
+    const image=p.locator('dialog img')
+    await image.waitFor()
+    const download=p.waitForEvent('download')
+    await click('Descargar imagen')
+    assert.equal(await (await download).failure(),null)
+    const first=await image.getAttribute('src')
+    await click('Cambiar fondo')
+    await p.waitForFunction(src=>{const el=document.querySelector('dialog img');return el&&el.src!==src&&el.naturalWidth===1080&&el.naturalHeight===1350},first)
+    assert.doesNotMatch(await p.locator('textarea').inputValue(),/127\.0\.0\.1/)
+    await click('Volver a gestión')
+    await click('Cerrar')
+   }
+   await click('Salir · admin')
+   await wait('Acceso staff')
+   if(index===0){
+    await p.goto(url+'/?evento='+saved.id)
+    await p.waitForSelector('dialog input[name=name0]')
+    await click('Cerrar')
+   }
+   // Optional cases combine pair and single registrations.
+   const singles=required?0:index===0?pairs*2:4
+   for(let i=0;i<e.capacity;){
+    const pair=i>=singles
+    await click('Inscribirme')
+    if(pair&&!required)await p.getByText('Me anoto con pareja').click()
+    for(let j=0;j<(pair?2:1);j++){
+     const a=player(i++,e.category)
+     for(const k of ['name','uf','phone'])await field(k+j,a[k])
+     if(c===0)await p.locator('[name=gender'+j+']').selectOption(a.gender)
+    }
+    await p.getByText('Acepto las condiciones',{exact:false}).click()
+    await click('Confirmar inscripción')
+    await click('Volver a eventos')
+   }
+   await wait('Ver detalle')
+   await login('organizador')
+   await click('Gestionar')
+   await click('Cerrar inscripción y armar zonas')
+   await wait('Reabrir inscripción')
+   for(let left=singles;left;left-=2){
+    const boxes=p.locator('input[name=player]')
+    await boxes.nth(0).check()
+    await boxes.nth(1).check()
+    await click('Formar pareja')
+    await p.waitForFunction(n=>document.querySelectorAll('input[name=player]').length===n,left-2)
+   }
+   await wait('Publicar partidos')
+   let k=0
+   for(const [j,size] of groups.entries()){
+    for(let a=0;a<size;a++)await p.locator('input[aria-label^="Zona de"]').nth(k++).fill(String.fromCharCode(65+j))
+   }
+   if(t!==2)await select('¿Cómo se juega en cada zona?',modes[m])
+   if(t===2||m)await p.getByLabel('Rondas',{exact:true}).fill(String(rounds))
+   await click('Publicar partidos')
+   await wait('Cargar resultado')
+   let n=0
+   while(true){
+    while(await button('Cargar resultado').count()){
+     await click('Cargar resultado')
+     for(const [j,[a,b]] of example(e,n).entries()){
+      await field(j+'a',a)
+      await field(j+'b',b)
+     }
+     await click('Guardar resultado')
+     await button('Guardar resultado').waitFor({state:'detached'})
+     n++
+    }
+    if(!await button('Generar siguiente ronda').count())break
+    await click('Generar siguiente ronda')
+    await wait('Cargar resultado')
+   }
+   await click('Finalizar evento')
+   await p.waitForSelector('article:has-text("Finalizado")',{state:'attached'})
+   await click('Cerrar')
+   await click('Salir · organizador')
+   await wait('Acceso staff')
+   await p.reload()
+   await click('Resultados')
+   await p.locator('article button').click()
+   await p.waitForSelector('table td')
+   const final=await state()
+   assert.equal(final.matches.length,n)
+   final.matches.forEach((match,i)=>assert.deepEqual(match.sets,example(e,i)))
+   const rows=await p.locator('table').evaluateAll(tables=>tables.map(t=>Array.from(t.tBodies[0].rows,r=>Array.from(r.cells,c=>c.textContent))))
+   assert.deepEqual(rows,audit(final,groups,rounds))
+   assert.equal(await p.locator('dialog small').count(),n)
+   const scores=await p.locator('dialog section:has(small)').evaluateAll(cards=>cards.map(card=>Array.from(card.querySelectorAll('.line b'),b=>b.textContent)))
+   assert.deepEqual(scores,final.matches.map(m=>[0,1].map(i=>m.sets.map(set=>set[i]).join('　'))))
+   assert.deepEqual(errors,[])
+   console.log('OK navegador',index+1,e.type,t===2?'Ranking':modes[m],e.category,courts,'canchas',groups,'zonas',n,'partidos')
+  }catch(err){
+   console.error('Escenario',index+1,errors,await p.locator('body').innerText().then(s=>s.slice(-700)))
+   throw err
+  }finally{await p.close()}
+ }
+ }finally{await browser.close()}
+})

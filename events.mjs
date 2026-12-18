@@ -1,0 +1,120 @@
+import {randomUUID as uid} from 'node:crypto'
+import {categories,types,modes,check,fixture,score,today,ladder} from './rules.mjs'
+const str=(v,n=100)=>{check(typeof v==='string'&&v.trim().length<=n,'Revisá la longitud del texto');return v.trim()}
+const compatible=(e,p)=>e.category!=='Mixto'||p.length===1||p[0].gender!==p[1].gender
+export function change(db,role,b){
+ const admin=role==='admin'
+ const e=db.find(x=>x.id===b.id)
+ if(b.action==='create'){
+  check(admin,'Solo administración puede crear eventos')
+  const {type,category,date,time,sets,games,capacity,required,mini,cost,courts}=b
+  check(types.includes(type)&&categories.includes(category)&&[1,3].includes(sets)&&[4,5,6].includes(games)&&(!mini||games===4)&& (sets===1||games===6))
+  check(/^\d{4}-\d{2}-\d{2}$/.test(date)&&date>=today()&&/^([01]\d|2[0-3]):[0-5]\d$/.test(time)&&Date.parse(date+'T'+time+':00-03:00')>Date.now(),'Elegí fecha y hora futuras')
+  check(Number.isInteger(capacity)&&capacity>=4&&capacity<=128&&capacity%2===0&&Number.isInteger(courts)&&courts>0&&courts<=32&&Number.isInteger(cost)&&cost>=0,'Revisá costo, canchas y cupo par')
+  check(new Date(date).toISOString().slice(0,10)===date,'La fecha no existe')
+  check(type!==types[2]||capacity%4===0,'Para Escalera el cupo debe ser múltiplo de cuatro jugadores')
+  const title=str(b.title,65)
+  check(title,'Falta el nombre')
+  db.push({id:uid(),title,type,category,date,time,sets,games,capacity,courts,required:!!required,mini:!!mini,cost,conditions:str(b.conditions,600),prize:str(b.prize,200),status:'open',people:[],teams:[],matches:[]})
+  return
+ }
+ check(e,'No se encontró el evento')
+ const person=id=>e.people.find(p=>p.id===id)
+ const free=id=>person(id)&&!e.teams.some(t=>t.ids.includes(id))
+ function pair(ids){
+  check(ids.length===2&&ids[0]!==ids[1]&&ids.every(free)&&compatible(e,ids.map(person)),'Elegí dos participantes disponibles y compatibles')
+  e.teams.push({id:uid(),ids,zone:'A'})
+ }
+ if(b.action==='register'){
+  check(e.status==='open'&&Date.parse(e.date+'T'+e.time+':00-03:00')>Date.now(),'La inscripción cerró')
+  check(Array.isArray(b.people)&&[1,2].includes(b.people.length)&&(!e.required||b.people.length===2)&&e.people.length+b.people.length<=e.capacity,'Revisá el cupo y la cantidad de jugadores')
+  const ps=b.people.map(p=>{
+   const name=str(p.name,60),phone=str(p.phone,28).replace(/[ +()\-]/g,''),uf=str(p.uf,15),gender=p.gender
+   check(name.length>2&&/^\d{8,15}$/.test(phone)&&uf&&['Hombre','Mujer'].includes(gender),'Completá nombre, UF y celular de 8 a 15 dígitos')
+   check(e.category==='Mixto'||gender===(e.category==='Damas'?'Mujer':'Hombre'),'Revisá la categoría')
+   check(!e.people.some(x=>x.phone===phone||x.uf.toLowerCase()===uf.toLowerCase()&&x.name.toLowerCase()===name.toLowerCase()),'Ya hay una inscripción con esos datos')
+   if(e.category==='Mixto')check(e.people.filter(x=>x.gender===gender).length<e.capacity/2,'No quedan lugares para '+gender.toLowerCase()+' en mixto')
+   const player={id:uid(),name,phone,uf,gender}
+   e.people.push(player)
+   return player
+  })
+  check(compatible(e,ps),'En mixto se necesita un hombre y una mujer')
+  if(ps.length===2)pair(ps.map(p=>p.id))
+  return
+ }
+ check(role,'Iniciá sesión para gestionar el torneo')
+ if(b.action==='cancel'&&admin&&['open','closed'].includes(e.status)){e.status='cancelled';return}
+ if(b.action==='close'&&e.status==='open'){e.status='closed';return}
+ if(['open','closed'].includes(e.status)&&b.action==='remove'){
+  const t=e.teams.find(t=>t.ids.includes(b.player))
+  e.people=e.people.filter(p=>e.required&&t?!t.ids.includes(p.id):p.id!==b.player)
+  e.teams=e.teams.filter(x=>x!==t)
+  return
+ }
+ if(e.status==='closed'){
+  if(b.action==='reopen'){e.status='open';return}
+  if(b.action==='pair')return pair(b.ids)
+  if(b.action==='split'){e.teams=e.teams.filter(t=>t.id!==b.team);return}
+  if(b.action==='start'){
+   check(e.people.length===e.teams.length*2&&e.teams.length>=2&&modes.includes(b.mode),'Completá las parejas')
+   for(const t of e.teams){t.zone=str(b.zones[t.id],24).toUpperCase();check(t.zone,'Falta una zona')}
+   e.mode=b.mode
+   if(e.type===types[2]){
+    check(Number.isInteger(b.rounds)&&b.rounds>0&&b.rounds<=24,'Elegí entre 1 y 24 rondas')
+    e.rounds=b.rounds
+    e.mode=modes[0]
+    for(const zone of new Set(e.teams.map(t=>t.zone))){
+     const a=e.teams.filter(t=>t.zone===zone)
+     check(a.length%2===0,'Escalera necesita un número par de parejas por zona')
+     for(let i=0;i<a.length;i+=2)e.matches.push({zone,r:1,ids:[a[i].id,a[i+1].id]})
+    }
+   }else e.matches=fixture(e.teams,b.mode,b.rounds)
+   e.status='live'
+   return
+  }
+ }
+ if(b.action==='score'&&e.status==='live'){
+  if(e.rounds)check(e.matches[b.index]?.r===e.matches.at(-1).r,'La ronda ya cerró')
+  score(e,b.sets)
+  check(e.matches[b.index]&&e.matches[b.index].ids.join()===b.match,'Revisá el partido')
+  e.matches[b.index].sets=b.sets
+  return
+ }
+ if(b.action==='next'&&e.status==='live'&&e.rounds&&e.matches.every(m=>m.sets)){
+  const r=e.matches.at(-1).r+1
+  check(r<=e.rounds)
+  for(const zone of new Set(e.teams.map(t=>t.zone))){
+   let ids=ladder(e,zone).map(x=>x.id)
+   if(e.category==='Mixto'){
+    const women=ids.filter(id=>person(id).gender==='Mujer')
+    ids=ids.filter(id=>person(id).gender==='Hombre').flatMap((id,i)=>[id,women[i]])
+   }
+   for(let i=0;i<ids.length;i+=4){
+    const [a,b,c,d]=ids.slice(i,i+4)
+    const choices=[[[a,d],[b,c]],[[a,b],[c,d]]]
+    if(e.category!=='Mixto')choices.push([[a,c],[b,d]])
+    const count=pairs=>pairs.reduce((n,p)=>n+e.teams.filter(t=>p.every(x=>t.ids.includes(x))).length,0)
+    const teams=choices.sort((x,y)=>count(x)-count(y))[0].map(pair=>({id:uid(),ids:pair,zone}))
+    e.teams.push(...teams)
+    e.matches.push({zone,r,ids:teams.map(t=>t.id)})
+   }
+  }
+  return
+ }
+ if(b.action==='finish'&&(!e.rounds||e.matches.at(-1).r===e.rounds)&&e.status==='live'&&e.matches.every(m=>m.sets)){e.status='done';return}
+ if(b.action==='correct'&&admin&&e.status==='done'){e.status='live';return}
+ check(false,'Acción no disponible. Actualizá la página.')
+}
+export function view(db,role){
+ return db.map(({people,teams,...e})=>({...e,count:people.length,...(role?{people}:{}),teams:role||e.matches.length?teams.map(t=>({...t,names:t.ids.map(id=>people.find(p=>p.id===id).name),name:t.ids.map(id=>people.find(p=>p.id===id).name).join(' / ')})):[]}))
+}
+export function demo(){
+ const names=['Emma Costa','Juan Ruiz','Inés Gil','Pablo Sol','Ana Vidal','Leo Paz','Eva Mora','Fede Rey','Luz Pérez','Martín Díaz','Julia Ríos','Pedro Cruz','Sol García','Tomás Luna','Clara Vera','José Rico']
+ return ['Americano Mixto','Cancha Abierta','Americano de Damas','Copa Campo Chico'].map((title,i)=>{
+  const people=names.slice(0,[12,8,6,8][i]).map((name,j)=>({id:uid(),name:i===2?names[j*2]:i===1?names[j*2+1]:name,phone:'00000000'+j,uf:String(j+1),gender:i===2?'Mujer':i===1||j%2?'Hombre':'Mujer'}))
+  const teams=people.flatMap((p,j)=>j%2?[]:[{id:uid(),zone:'A',ids:[p.id,people[j+1].id]}])
+  const matches=i===3?fixture(teams,modes[0]):[]
+  if(matches.length)matches[0].sets=[[4,1]]
+  return {id:uid(),title,people,teams,matches,mode:modes[0],status:i===3?'live':'open',type:types[Number(i===1)],category:categories[[0,2,1,0][i]],date:new Date(Date.parse(today())+[2,5,8,0][i]*86400000).toISOString().slice(0,10),time:['17:00','19:30','10:00','14:00'][i],capacity:[16,20,12,8][i],sets:1,games:4,mini:true,required:i!==1,cost:i===0?5000:0,prize:i===0?'Premios para la pareja ganadora':'',conditions:'Exclusivo para socios. Presentarse 15 minutos antes.',courts:2}
+ })
+}
