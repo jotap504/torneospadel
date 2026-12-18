@@ -8,6 +8,8 @@ El primer inicio genera accesos.local.json. Los usuarios de Acceso staff son adm
 
 ## Jornada
 
+Podés reprogramar el día y la hora, modificar el costo por persona (0 significa gratis) y ajustar el cupo desde **Gestión → Gestionar → Editar torneo**. Los cambios mantienen las personas inscriptas, sus parejas y los resultados. El formulario indica el mínimo de jugadores según las inscripciones y el formato. Si cerraste la inscripción manualmente, ampliar el cupo no la reabre. Compartí una invitación actualizada para avisar los cambios.
+
 En **Gestión → Gestionar → Editar torneo**, el administrador puede cambiar el nombre, la descripción y condiciones, el premio, la cantidad de canchas, los niveles admitidos y la visibilidad de la lista. Cuando ya se cargaron resultados, cambiar las canchas conserva los turnos jugados y distribuye los partidos pendientes a partir del siguiente turno. Las canchas quedan bloqueadas al finalizar.
 
 La lista pública está desactivada por defecto. Al activar **Mostrar «Ver inscriptos» al público**, cualquier visitante puede ver nombres, parejas y jugadores que buscan compañero. En Escalera aparecen las parejas iniciales. Los partidos y sus resultados siguen siendo públicos independientemente de la lista. Solo la organización ve la UF, el celular y el nivel individual.

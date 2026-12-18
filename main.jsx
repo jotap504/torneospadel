@@ -5,7 +5,7 @@ import '@fontsource-variable/manrope'
 import './style.css'
 import Invitation from './Invitation.jsx'
 import {Share2,Pencil,Check} from 'lucide-react'
-import {types,categories,modes,format,today,standings,ladder,schedule,fixture,levels,levelLabel,levelSummary} from './rules.mjs'
+import {types,categories,modes,format,today,standings,ladder,schedule,fixture,levels,levelLabel,levelSummary,minimumCapacity,capacityStep} from './rules.mjs'
 const date=(e,opt)=>new Date(e.date+'T12:00').toLocaleDateString('es-AR',opt)
 const price=e=>e.cost?'$'+e.cost.toLocaleString('es-AR')+' por persona':'Gratis'
 const expired=e=>Date.parse(e.date+'T'+e.time+':00-03:00')<=Date.now()
@@ -44,16 +44,28 @@ function Admission({selected,setSelected,visible=false}){
 function Edit({e,send,back}){
  const [selected,setSelected]=state(e.levels)
  const [version]=state(e.version??0)
+ const minimum=minimumCapacity(e)
  return <form onSubmit={async ev=>{
   ev.preventDefault()
   const b=values(ev.currentTarget)
+  b.capacity=Number(b.capacity)
+  b.cost=Number(b.cost)
   const courts=Number(b.courts)
   if(courts!==e.courts&&e.matches.length&&!confirm('Se redistribuirán los partidos pendientes. Los que ya tienen resultado conservarán su turno y cancha. ¿Guardar?'))return
   if(await send({action:'edit',version,...b,courts,levels:selected,showRoster:!!b.showRoster}))back()
  }}>
  <h2>Editar torneo</h2>
  <Field name="title" label="Nombre del evento" maxLength={65} defaultValue={e.title}/>
+ <div className="grid">
+ <Field name="date" label="Fecha" type="date" defaultValue={e.date}/>
+ <Field name="time" label="Hora de inicio" type="time" defaultValue={e.time}/>
  <Field name="courts" label="Canchas disponibles" type="number" min="1" max="32" defaultValue={e.courts} readOnly={e.status==='done'}/>
+ <Field name="capacity" label="Cupo de jugadores" type="number" min={minimum} max="128" step={capacityStep(e.type)} defaultValue={e.capacity}/>
+ </div>
+ <small>{e.count} inscriptos · Cupo mínimo de {minimum} jugadores. {e.type===types[2]?'Usá múltiplos de 4.':'Usá un número par.'}</small>
+ <Field name="cost" label="Costo por persona en pesos (0 si es gratis)" type="number" min="0" defaultValue={e.cost}/>
+ {e.count>0&&<small>Se conservan las inscripciones y parejas. Avisales a los jugadores si cambia la fecha, la hora o el precio.</small>}
+ {e.status==='closed'&&<p>Si ampliás el cupo, usá «Reabrir inscripción» para recibir nuevas altas.</p>}
  <label>Descripción y condiciones<textarea name="conditions" rows="4" maxLength={600} defaultValue={e.conditions}/></label>
  <Field name="prize" label="Premio o beneficio (opcional)" maxLength={200} required={false} defaultValue={e.prize}/>
  <Admission selected={selected} setSelected={setSelected} visible={e.showRoster}/>
@@ -85,7 +97,7 @@ function Create({send}){
  <div className="grid"><Select label="Evento" items={types} value={type} onChange={e=>T(e.target.value)}/><Select name="category" label="Categoría" items={categories}/>
  <Field type="date" min={today()} name="date" label="Fecha"/><Field type="time" name="time" label="Hora de inicio"/>
  <Field type="number" name="courts" min="1" max="32" label="Canchas disponibles" defaultValue="2"/>
- <Field type="number" name="capacity" min="4" max="128" step={type===types[2]?4:2} label="Cupo de jugadores" defaultValue="16"/>
+ <Field type="number" name="capacity" min="4" max="128" step={capacityStep(type)} label="Cupo de jugadores" defaultValue="16"/>
  <Select label="Sets (al mejor de)" items={[1,3]} value={sets} onChange={e=>{S(+e.target.value);G(+e.target.value===3?6:4)}}/>
  <Select label="Games por set" items={sets===3?[6]:[4,5,6]} value={games} onChange={e=>G(+e.target.value)}/></div>
  {games===4&&<label><input type="checkbox" name="mini" defaultChecked/>En 2–2, mini tiebreak a 5 para definir el partido</label>}
@@ -108,7 +120,7 @@ function Register({e,send}){
  return <><Details e={e}/>{e.status==='open'&&!expired(e)&&e.count<e.capacity?<form onSubmit={ev=>{
  ev.preventDefault()
  const data=values(ev.target)
- send({action:'register',people:Array.from({length:pair?2:1},(_,i)=>({name:data['name'+i],phone:data['phone'+i],uf:data['uf'+i],level:Number(data['level'+i]),gender:mixed?data['gender'+i]:e.category==='Damas'?'Mujer':'Hombre'}))})
+ send({action:'register',version:e.version??0,people:Array.from({length:pair?2:1},(_,i)=>({name:data['name'+i],phone:data['phone'+i],uf:data['uf'+i],level:Number(data['level'+i]),gender:mixed?data['gender'+i]:e.category==='Damas'?'Mujer':'Hombre'}))})
  }}>
  {!e.required&&e.capacity-e.count>=2&&<label><input type="checkbox" checked={pair} onChange={ev=>P(ev.target.checked)}/>Me anoto con pareja</label>}
  {!pair&&<p>El organizador te asignará pareja según disponibilidad.</p>}
@@ -120,7 +132,7 @@ function Register({e,send}){
  <div className="grid"><Field label="UF" name={'uf'+i} maxLength={15}/><Field label="Celular" type="tel" name={'phone'+i}/></div>
  {mixed&&<Select label="Género" items={['Hombre','Mujer']} defaultValue={i?'Mujer':'Hombre'} name={'gender'+i}/>}</section>)}
  <p>La organización ve la UF, el celular y la categoría individual. Los nombres aparecen en los partidos y pueden figurar en la lista pública de inscriptos.</p>
- <label><input required type="checkbox"/>Acepto las condiciones y tengo permiso para registrar estos datos.</label><button>Confirmar inscripción <ArrowRight/></button>
+ <label><input key={e.version??0} required type="checkbox"/>Acepto las condiciones y tengo permiso para registrar estos datos.</label><button>Confirmar inscripción <ArrowRight/></button>
  </form>:<b>{e.count===e.capacity?'Cupo completo':'Inscripciones cerradas'}</b>}</>
 }
 function Board({e,send}){

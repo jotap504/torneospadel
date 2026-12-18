@@ -1,5 +1,16 @@
 import {randomUUID as uid} from 'node:crypto'
-import {categories,types,modes,check,fixture,score,today,ladder,levels,schedule} from './rules.mjs'
+import {categories,types,modes,check,fixture,score,today,ladder,levels,schedule,minimumCapacity} from './rules.mjs'
+function validateBooking({date,time,capacity,cost},previous){
+ if(!previous.date||date!==previous.date||time!==previous.time){
+  check(typeof date==='string'&&typeof time==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&date>=today()&&/^([01]\d|2[0-3]):[0-5]\d$/.test(time)&&Date.parse(date+'T'+time+':00-03:00')>Date.now(),'Elegí fecha y hora futuras')
+  check(new Date(date).toISOString().slice(0,10)===date,'La fecha no existe')
+ }
+ check(Number.isSafeInteger(cost)&&cost>=0,'Ingresá un precio en pesos enteros o 0 para un evento gratuito.')
+ check(Number.isInteger(capacity)&&capacity>=4&&capacity<=128&&capacity%2===0,'El cupo debe ser par, entre 4 y 128 jugadores.')
+ check(previous.type!==types[2]||capacity%4===0,'Para Escalera el cupo debe ser múltiplo de cuatro jugadores')
+ const minimum=minimumCapacity(previous)
+ check(capacity>=minimum,'Para conservar las inscripciones y formar las parejas, el cupo mínimo es de '+minimum+' jugadores.')
+}
 function allowedLevels(selected=levels){
  check(Array.isArray(selected)&&selected.length>0&&selected.every(n=>levels.includes(n)),'Elegí al menos una categoría de 4ta a 7ma')
  return levels.filter(n=>selected.includes(n))
@@ -13,10 +24,8 @@ export function change(db,role,b){
   check(admin,'Solo administración puede crear eventos')
   const {type,category,date,time,sets,games,capacity,required,mini,cost,courts}=b
   check(types.includes(type)&&categories.includes(category)&&[1,3].includes(sets)&&[4,5,6].includes(games)&&(!mini||games===4)&& (sets===1||games===6))
-  check(/^\d{4}-\d{2}-\d{2}$/.test(date)&&date>=today()&&/^([01]\d|2[0-3]):[0-5]\d$/.test(time)&&Date.parse(date+'T'+time+':00-03:00')>Date.now(),'Elegí fecha y hora futuras')
-  check(Number.isInteger(capacity)&&capacity>=4&&capacity<=128&&capacity%2===0&&Number.isInteger(courts)&&courts>0&&courts<=32&&Number.isInteger(cost)&&cost>=0,'Revisá costo, canchas y cupo par')
-  check(new Date(date).toISOString().slice(0,10)===date,'La fecha no existe')
-  check(type!==types[2]||capacity%4===0,'Para Escalera el cupo debe ser múltiplo de cuatro jugadores')
+  validateBooking(b,{type,category})
+  check(Number.isInteger(courts)&&courts>0&&courts<=32,'Elegí de 1 a 32 canchas')
   const title=str(b.title,65)
   check(title,'Falta el nombre')
   db.push({id:uid(),title,type,category,date,time,sets,games,capacity,courts,required:!!required,mini:!!mini,cost,conditions:str(b.conditions,600),prize:str(b.prize,200),levels:allowedLevels(b.levels),showRoster:b.showRoster===true,status:'open',people:[],teams:[],matches:[]})
@@ -27,6 +36,8 @@ export function change(db,role,b){
   check(admin,'Solo administración puede editar el evento')
   check(e.status!=='cancelled','El evento está cancelado')
   check(b.version===(e.version??0),'Otra persona editó el evento. Cerrá y volvé a abrir la edición.')
+  const {date=e.date,time=e.time,capacity=e.capacity,cost=e.cost}=b
+  validateBooking({date,time,capacity,cost},e)
   const title=str(b.title,65),conditions=str(b.conditions,600),prize=str(b.prize,200)
   const selected=allowedLevels(b.levels)
   check(title&&typeof b.showRoster==='boolean','Revisá el nombre y la visibilidad')
@@ -39,7 +50,7 @@ export function change(db,role,b){
     if(match.sets)match.fixed={slot:played[i].slot,court:played[i].court}
    })
   }
-  Object.assign(e,{title,conditions,prize,courts:b.courts,levels:selected,showRoster:b.showRoster,version:b.version+1})
+  Object.assign(e,{title,date,time,capacity,cost,conditions,prize,courts:b.courts,levels:selected,showRoster:b.showRoster,version:b.version+1})
   return
  }
  const person=id=>e.people.find(p=>p.id===id)
@@ -49,6 +60,7 @@ export function change(db,role,b){
   e.teams.push({id:uid(),ids,zone:'A'})
  }
  if(b.action==='register'){
+  check((b.version??0)===(e.version??0),'El torneo cambió. Revisá la fecha, el costo y las condiciones antes de confirmar de nuevo.')
   check(e.status==='open'&&Date.parse(e.date+'T'+e.time+':00-03:00')>Date.now(),'La inscripción cerró')
   check(Array.isArray(b.people)&&[1,2].includes(b.people.length)&&(!e.required||b.people.length===2)&&e.people.length+b.people.length<=e.capacity,'Revisá el cupo y la cantidad de jugadores')
   const ps=b.people.map(p=>{

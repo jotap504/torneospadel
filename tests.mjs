@@ -4,6 +4,46 @@ import {change,view,demo} from './events.mjs'
 import {types,modes,score,schedule,fixture,ladder,standings} from './rules.mjs'
 const settings={action:'create',title:'Copa',type:types[2],category:'Mixto',date:'2099-01-01',time:'19:00',sets:1,games:4,mini:true,capacity:8,courts:1,cost:0,conditions:'',prize:''}
 const people=demo()[0].people.slice(0,8).map((p,i)=>({...p,level:4+i%4}))
+test('Reprogramar y cambiar precio y cupo preserva altas, parejas, cierre y resultados',()=>{
+ const db=demo(),e=db[0],id=e.id
+ const before=structuredClone(e)
+ const edit={action:'edit',id,version:0,title:e.title,conditions:e.conditions,prize:e.prize,courts:e.courts,showRoster:false,
+  date:'2099-12-30',time:'09:30',capacity:12,cost:0}
+ for(const patch of [{capacity:10},{capacity:13},{capacity:130},{date:'2099-04-31'},{time:'24:00'},{cost:-1},{cost:1.25},{date:'2020-01-01'}]){
+  assert.throws(()=>change(db,'admin',{...edit,...patch}))
+  assert.deepEqual(e,before)
+ }
+ change(db,'organizador',{action:'close',id})
+ change(db,'admin',edit)
+ assert.equal(e.status,'closed')
+ assert.deepEqual([e.date,e.time,e.capacity,e.cost],['2099-12-30','09:30',12,0])
+ assert.deepEqual(e.people,before.people)
+ assert.deepEqual(e.teams,before.teams)
+ change(db,'admin',{...edit,version:1,capacity:20,cost:7000})
+ assert.equal(e.status,'closed')
+ change(db,'organizador',{action:'reopen',id})
+ const extra=people.slice(0,2).map((p,i)=>({...p,name:'Nuevo '+i,phone:'112345678'+i}))
+ assert.throws(()=>change(db,'',{action:'register',id,version:1,people:extra}),/cambió/)
+ change(db,'',{action:'register',id,version:2,people:extra})
+ assert.equal(e.people.length,14)
+ assert.deepEqual(e.teams.slice(0,6),before.teams)
+ const live=db[3],matches=structuredClone(live.matches)
+ change(db,'admin',{...edit,id:live.id,courts:live.courts})
+ assert.deepEqual(live.matches,matches)
+})
+test('Cupo de mixtos con jugadores sin pareja y múltiplos de Escalera',()=>{
+ for(const type of [types[0],types[2]]){
+  const db=[]
+  change(db,'admin',{...settings,type})
+  const id=db[0].id
+  for(const p of [people[0],people[2],people[4]])change(db,'',{action:'register',id,people:[p]})
+  const edit={...settings,type,action:'edit',id,version:0,showRoster:false}
+  assert.throws(()=>change(db,'admin',{...edit,capacity:4}),/mínimo/)
+  if(type===types[2])assert.throws(()=>change(db,'admin',{...edit,capacity:6}),/múltiplo/)
+  else change(db,'admin',{...edit,capacity:6})
+  assert.equal(db[0].people.length,3)
+ }
+})
 test('Lista privada por defecto, alta por categoría y edición exclusiva de administración',()=>{
  const db=[]
  assert.throws(()=>change(db,'admin',{...settings,levels:[]}))

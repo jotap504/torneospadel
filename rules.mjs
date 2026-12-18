@@ -1,6 +1,13 @@
 export const types=['Cancha Abierta','Torneo Americano','Torneo Escalera']
 export const categories=['Mixto','Damas','Caballeros']
 export const levels=[4,5,6,7]
+export const capacityStep=type=>type===types[2]?4:2
+export function minimumCapacity({type,category,people=[]}){
+ const step=capacityStep(type)
+ const men=people.filter(p=>p.gender==='Hombre').length
+ const needed=category==='Mixto'?2*Math.max(men,people.length-men):people.length
+ return Math.max(4,Math.ceil(needed/step)*step)
+}
 export const levelLabel=n=>({4:'4ta',5:'5ta',6:'6ta',7:'7ma'})[n]
 export const levelSummary=e=>(e.levels??levels).length===4?'4ta a 7ma':e.levels.map(levelLabel).join(' · ')
 export const modes=['Todos contra todos','Por puntos']
