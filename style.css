@@ -70,7 +70,14 @@ input[type=checkbox]{display:inline-block;width:18px;height:18px;vertical-align:
 .grid label{margin:5px 0}
 .line{justify-content:space-between;padding:8px 0;gap:12px}
 .link{color:var(--green);padding:0;min-height:32px}
-.edit{margin:0 0 12px}
+.manage-tools{display:flex;flex-wrap:wrap;gap:8px;margin:0 28px 22px 0}
+dialog .manage-tools button:not(.x,.link){flex:1 1 145px;margin:0;padding:0 10px}
+.participant{border-top:1px solid var(--line);padding:14px 0}
+.participant span{flex:1;min-width:0}
+.participant .link{min-height:40px;gap:5px}
+.participant .link:last-child[aria-label="Dar de baja"]{color:#99422f;width:36px}
+.swap{background:#eff6f2}
+.swap p{font-weight:700;color:var(--green)}
 .admission{border:0;padding:0;min-width:0;margin:18px 0}
 .admission legend{font-weight:750;padding:0;font-size:14px}
 .admission>div{display:grid;grid-template-columns:repeat(4,1fr) 1.3fr;gap:6px;margin-bottom:8px}

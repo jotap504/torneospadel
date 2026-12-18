@@ -5,6 +5,7 @@ import '@fontsource-variable/manrope'
 import './style.css'
 import Invitation from './Invitation.jsx'
 import {Share2,Pencil,Check} from 'lucide-react'
+import {currentTeams,partnerOf,partnerPlan,playerEditKey} from './rules.mjs'
 import {types,categories,modes,format,today,standings,ladder,schedule,fixture,levels,levelLabel,levelSummary,minimumCapacity,capacityStep} from './rules.mjs'
 const date=(e,opt)=>new Date(e.date+'T12:00').toLocaleDateString('es-AR',opt)
 const price=e=>e.cost?'$'+e.cost.toLocaleString('es-AR')+' por persona':'Gratis'
@@ -138,9 +139,10 @@ function Register({e,send}){
 function Board({e,send}){
  const teams=id=>e.teams.find(t=>t.id===id)
  const last=e.matches.at(-1).r
- const [edit,E]=state(-1)
+ const [edit,E]=state(null)
  return <><h2>{e.title}</h2><b>{e.category} · {levelSummary(e)} · {e.courts} {e.courts===1?'cancha':'canchas'}</b>
  {e.conditions&&<p>{e.conditions}</p>}<p>{format(e)}</p>
+ {e.matches.some(m=>m.playedNames)&&<p>Hubo cambios de pareja. La tabla muestra las parejas actuales con los puntos acumulados por equipo. Cada marcador indica quiénes jugaron.</p>}
  <p>{e.rounds?'Escalera · 3 puntos por victoria individual. Los mejores de cada zona suben a las primeras canchas.':e.mode===modes[1]?'Se suma un punto por game ganado. El mini tiebreak cuenta como 3–2.':'Todos contra todos · 3 puntos por victoria.'} Desempate por diferencia de games. Si persiste, comparten posición.</p>
  {[...new Set(e.teams.map(t=>t.zone))].map(z=><section key={z}><h3>Zona {z}</h3>
  <table><thead><tr><th>{e.rounds?'Jugador':'Pareja'}</th><th>PJ</th><th>Dif.</th><th>Pts.</th></tr></thead><tbody>
@@ -148,13 +150,13 @@ function Board({e,send}){
  </tbody></table></section>)}
  <h3>Partidos</h3>
  {schedule(e).map((m,i)=><section key={i}><small>Zona {m.zone} · Ronda {m.r} · Turno {m.slot} · Cancha {m.court}</small>
- {m.ids.map((id,j)=><div className="line" key={id}><strong>{teams(id).name}</strong><b>{m.sets?.map(s=>s[j]).join('　')??'–'}</b></div>)}
+ {m.ids.map((id,j)=><div className="line" key={id}><strong>{m.playedNames?.[j]??teams(id).name}</strong><b>{m.sets?.map(s=>s[j]).join('　')??'–'}</b></div>)}
  {e.mini&&m.sets?.[0].includes(5)&&<p>Mini tiebreak en 2–2</p>}
- {send&&e.status==='live'&&(!e.rounds||m.r===last)&&(edit!==i?<button className="light" onClick={()=>E(i)}>{m.sets?'Corregir':'Cargar resultado'}</button>:<form onSubmit={async ev=>{
+ {send&&e.status==='live'&&(!e.rounds||m.r===last)&&(edit!==i+'-'+(m.revision??0)?<button className="light" onClick={()=>E(i+'-'+(m.revision??0))}>{m.sets?'Corregir':'Cargar resultado'}</button>:<form onSubmit={async ev=>{
  ev.preventDefault()
  const d=values(ev.target)
  const sets=Array.from({length:e.sets},(_,k)=>[d[k+'a'],d[k+'b']]).filter(s=>s.some(Boolean)).map(s=>s.map(n=>n===''?-1:+n))
- if(await send({action:'score',index:i,sets,match:m.ids.join()}))E(-1)
+ if(await send({action:'score',index:i,sets,match:m.ids.join(),revision:m.revision??0}))E(null)
  }}>
  {e.mini&&<p>Si llegaron a 2–2, ingresá solo el resultado del mini tiebreak (ej. 5–3).</p>}
  {Array.from({length:e.sets},(_,k)=><div className="grid" key={k}>{['a','b'].map((v,j)=><Field key={v} name={k+v} label={'Set '+(k+1)+' · Pareja '+(j+1)} type="number" min="0" max="7" required={k<2} defaultValue={m.sets?.[k]?.[j]}/>)}</div>)}
@@ -162,7 +164,67 @@ function Board({e,send}){
  {send&&e.status==='live'&&e.matches.every(m=>m.sets)&&<button onClick={()=>send({action:last<e.rounds?'next':'finish'})}>{last<e.rounds?'Generar siguiente ronda':'Finalizar evento'}</button>}</>
 }
 const canInvite=e=>e.status==='open'&&!expired(e)&&e.count<e.capacity
-function Manage({e,send,admin,invite,edit}){
+function EditPlayer({e,player,send,back}){
+ const teams=currentTeams(e)
+ const [editKey]=state(()=>playerEditKey(e))
+ const [original]=state(()=>partnerOf(teams,player.id))
+ const [next,setNext]=state(original)
+ const [gender,setGender]=state(player.gender)
+ const [name,setName]=state(player.name)
+ const heading=useRef()
+ useEffect(()=>{heading.current?.scrollIntoView({block:'start'})},[])
+ const person=id=>e.people.find(p=>p.id===id)
+ const label=id=>id===player.id?name:person(id)?.name
+ if(!person(player.id)||editKey!==playerEditKey(e))return <><p>La lista cambió. Volvé a abrir el inscripto.</p><button onClick={back}>Volver a inscriptos</button></>
+ const options=e.people.filter(p=>{
+  if(p.id===original)return true
+  if(p.id===player.id||e.category==='Mixto'&&p.gender===gender)return false
+  try{
+   const plan=partnerPlan(e,player.id,p.id)
+   return e.category!=='Mixto'||plan.length<2||person(plan[1].ids[0]).gender!==person(plan[1].ids[1]).gender
+  }catch{return false}
+ })
+ const separate=!e.matches.length&&!e.required
+ const valid=next?options.some(p=>p.id===next):!original||separate
+ const changed=next!==original
+ const other=partnerOf(teams,next)
+ const locked=original&&!separate&&options.length===1
+ return <form onSubmit={async ev=>{
+  ev.preventDefault()
+  const fields=values(ev.currentTarget)
+  const details={name,uf:fields.uf,phone:fields.phone,gender,level:Number(fields.level)}
+  if(changed&&e.matches.length&&!confirm('¿Aplicar el cambio a los partidos pendientes? Se conservan los resultados y puntos ya registrados.'))return
+  if(await send({action:'editPlayer',player:player.id,editKey,details,partner:next}))back()
+ }}>
+ <h2 ref={heading}>Editar inscripto</h2>
+ <p>{e.title}</p>
+ <Field name="name" label="Nombre y apellido" minLength={3} maxLength={60} value={name} onChange={ev=>setName(ev.target.value)}/>
+ <div className="grid"><Field name="uf" label="UF" maxLength={15} defaultValue={player.uf}/><Field name="phone" label="Celular" type="tel" defaultValue={player.phone}/></div>
+ <label>Categoría de juego<select required name="level" defaultValue={player.level??''}>
+ <option value="" disabled>Elegí la categoría</option>
+ {e.levels.map(n=><option key={n} value={n}>{levelLabel(n)}</option>)}</select></label>
+ {e.category==='Mixto'&&<Select label="Género" items={['Hombre','Mujer']} value={gender} onChange={ev=>{setGender(ev.target.value);setNext(original)}}/>}
+ <label>{e.rounds?'Pareja de la ronda actual':'Pareja'}<select name="partner" value={next} disabled={!!locked} onChange={ev=>setNext(ev.target.value)}>
+ {(!original||separate)&&<option value="">Sin pareja</option>}
+ {options.map(p=><option key={p.id} value={p.id}>{p.name} · UF {p.uf}{p.id===original?' (actual)':''}</option>)}
+ </select></label>
+ {e.matches.length>0&&<small>Solo se pueden combinar equipos de la misma zona con partidos pendientes{e.rounds?' en esta ronda':''}.</small>}
+ {!valid&&<p>Seleccioná una pareja disponible.</p>}
+ {valid&&changed&&<section className="swap"><h3>Así quedan los inscriptos</h3>
+ {next?<p>{name} / {label(next)}</p>:<p>{name} queda sin pareja.</p>}
+ {original&&other?<p>{label(original)} / {label(other)}</p>:(original||other)&&<p>{label(original||other)} queda sin pareja.</p>}
+ {e.matches.length>0&&!e.rounds&&<small>Cada equipo conserva sus puntos. Los partidos jugados mantienen los nombres de quienes participaron.</small>}
+ </section>}
+ <button disabled={!valid}>Guardar inscripto</button>
+ <button type="button" className="light" onClick={back}>Volver sin guardar</button>
+ </form>
+}
+function Manage({e,send,admin,invite,edit,clearError}){
+ const [editing,setEditing]=state(null)
+ const list=useRef(),returning=useRef(false)
+ const active=currentTeams(e)
+ useEffect(()=>{if(!editing&&returning.current){list.current?.scrollIntoView();returning.current=false}},[editing])
+ function back(){clearError();returning.current=true;setEditing(null)}
  const [mode,M]=state(modes[0]),[rounds,R]=state(3),[zones,Z]=state({})
  const free=e.people.filter(p=>!e.teams.some(t=>t.ids.includes(p.id)))
  const esc=e.type===types[2]
@@ -182,7 +244,11 @@ function Manage({e,send,admin,invite,edit}){
  if(slots)estimate=slots+' turnos · aprox. '+slots*(e.sets===3?90:e.mini?20:e.games===4?25:e.games===5?30:40)+' min con cambios de cancha'
  }catch(err){estimate=err.message}
  const setup=['open','closed'].includes(e.status)
- return <>{admin&&e.status!=='cancelled'&&<button className="link edit" onClick={edit}><Pencil/>Editar torneo</button>}
+ if(editing)return <EditPlayer e={e} player={editing} send={send} back={back}/>
+ return <><div className="manage-tools">
+ {admin&&e.status!=='cancelled'&&<button onClick={edit}><Pencil/>Editar torneo</button>}
+ <button className="light" onClick={()=>list.current.scrollIntoView()}><Users/>Inscriptos ({e.count})</button>
+ </div>
  {e.matches.length?<Board e={e} send={send}/>:<Details e={e}/>}
  {admin&&e.status==='done'&&<button onClick={()=>send({action:'correct'})}>Reabrir resultados</button>}
  {canInvite(e)&&<button onClick={invite}><Share2/>Invitación por WhatsApp</button>}
@@ -198,10 +264,17 @@ function Manage({e,send,admin,invite,edit}){
  {esc?<b>Escalera por ranking individual</b>:<Select label="¿Cómo se juega en cada zona?" items={modes} value={mode} onChange={ev=>M(ev.target.value)}/>}
  {(esc||mode===modes[1])&&<Field label="Rondas" type="number" min="1" max="24" value={rounds} onChange={ev=>R(+ev.target.value)}/>}
  <p>{esc?'Usá una cantidad par de parejas por zona. Cada victoria suma 3 puntos individuales.':mode===modes[0]?'Cada victoria suma 3 puntos.':'Cada game ganado suma un punto. Usá zonas pares para reducir rondas.'}</p>
- <b>{estimate}</b><button disabled={!valid} onClick={()=>confirm('¿Publicar los cruces? Las parejas y zonas quedarán cerradas.')&&send({action:'start',mode,rounds,zones:zoneMap})}>Publicar partidos</button></section>}
+ <b>{estimate}</b><button disabled={!valid} onClick={()=>confirm('¿Publicar los cruces? Las zonas quedarán cerradas.')&&send({action:'start',mode,rounds,zones:zoneMap})}>Publicar partidos</button></section>}
  </>}
- <h3>Inscriptos ({e.count}/{e.capacity})</h3>
- {e.people.map(p=><div className="line" key={p.id}><span>{p.name} · {levelLabel(p.level)||'Sin categoría'} · UF {p.uf}<br/><a href={'tel:'+p.phone}>{p.phone}</a></span>{setup&&<button aria-label="Dar de baja" className="link" onClick={()=>confirm('¿Dar de baja a '+p.name+(e.required?' y su pareja':'')+'?')&&send({action:'remove',player:p.id})}><Trash2/></button>}</div>)}
+ <h3 ref={list}>Inscriptos ({e.count}/{e.capacity})</h3>
+ {e.people.map(p=>{
+ const partnerId=partnerOf(active,p.id)
+ const companion=e.people.find(x=>x.id===partnerId)
+ return <div className="line participant" key={p.id}><span><b>{p.name}</b> · {levelLabel(p.level)||'Sin categoría'}<br/>
+ <small>UF {p.uf} · <a href={'tel:'+p.phone}>{p.phone}</a><br/>{companion?'Con '+companion.name:'Sin pareja'}</small></span>
+ {e.status!=='cancelled'&&<button className="link" aria-label={'Editar a '+p.name} onClick={()=>{clearError();setEditing(p)}}><Pencil/>Editar</button>}
+ {setup&&<button aria-label="Dar de baja" className="link" onClick={()=>confirm('¿Dar de baja a '+p.name+(e.required?' y su pareja':'')+'?')&&send({action:'remove',player:p.id})}><Trash2/></button>}</div>
+ })}
  {setup&&admin&&<button className="light" onClick={()=>confirm('¿Cancelar este evento?')&&send({action:'cancel'})}>Cancelar evento</button>}</>
 }
 function App(){
@@ -256,6 +329,7 @@ function App(){
  <div className="info"><div className="title"><h3>{x.title}</h3><small className={'tag c'+categories.indexOf(x.category)}>{x.category}</small><small>{levelSummary(x)}</small></div>
  <div className="meta"><span><Clock3/>{date(x,{weekday:'long'})} · {x.time} hs</span><span><Users/>{x.required?'En pareja':'Individual o pareja'}</span><span>{price(x)}</span></div></div>
  <div className="capacity">{page===0?<><div><b>{x.count}/{x.capacity}</b> inscriptos</div><progress value={x.count} max={x.capacity}/></>:<b>{labels[x.status]}</b>}
+ {page===2&&admin&&x.status!=='cancelled'&&<button className="link view-list" aria-label={'Editar torneo '+x.title} onClick={()=>open('edit',x)}><Pencil/>Editar torneo</button>}
  {page!==2&&x.roster&&<button className="link view-list" onClick={()=>open('roster',x)}>Ver inscriptos</button>}</div>
  <button onClick={()=>open(['register','board','manage'][page],x)}>{page===2?'Gestionar':page===1?'Resultados':can?'Inscribirme':'Ver detalle'} <ArrowRight/></button></article>
  })}
@@ -269,7 +343,7 @@ function App(){
  {modal==='board'&&e&&<Board e={e}/>}
  {modal==='roster'&&e&&<Roster e={e}/>}
  {modal==='edit'&&e&&admin&&<Edit e={e} send={send} back={()=>open('manage',e)}/>}
- {modal==='manage'&&e&&role&&<Manage e={e} send={send} admin={admin} invite={()=>open('invite',e)} edit={()=>open('edit',e)}/>}
+ {modal==='manage'&&e&&role&&<Manage e={e} send={send} admin={admin} clearError={()=>F('')} invite={()=>open('invite',e)} edit={()=>open('edit',e)}/>}
  {modal==='invite'&&e&&role&&(canInvite(e)?<Invitation e={e} local={local} ai={data.ai} back={()=>open('manage',e)}/>:<p>La inscripción ya no está disponible.</p>)}
  </Modal>}</>
 }

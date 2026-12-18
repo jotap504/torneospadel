@@ -2,8 +2,78 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {change,view,demo} from './events.mjs'
 import {types,modes,score,schedule,fixture,ladder,standings} from './rules.mjs'
+import {currentTeams,partnerOf,playerEditKey} from './rules.mjs'
 const settings={action:'create',title:'Copa',type:types[2],category:'Mixto',date:'2099-01-01',time:'19:00',sets:1,games:4,mini:true,capacity:8,courts:1,cost:0,conditions:'',prize:''}
 const people=demo()[0].people.slice(0,8).map((p,i)=>({...p,level:4+i%4}))
+test('Editar un inscripto mantiene el ID, controla permisos, duplicados y parejas mixtas',()=>{
+ const db=[]
+ change(db,'admin',{...settings,levels:[4,5,6,7],showRoster:true})
+ const e=db[0],id=e.id
+ for(const ps of [people.slice(0,2),people.slice(2,4),[people[4]],[people[5]]]){
+  change(db,'',{action:'register',id,people:ps})
+ }
+ const [a,b,c,d,x,y]=e.people
+ const edit={action:'editPlayer',id,editKey:playerEditKey(e),player:a.id,details:{...a,name:'Ana Vera',level:7},partner:d.id}
+ const initial=structuredClone(e)
+ assert.throws(()=>change(db,'',edit))
+ assert.throws(()=>change(db,'admin',{...edit,partner:c.id}))
+ assert.throws(()=>change(db,'admin',{...edit,details:{...a,level:9}}))
+ assert.throws(()=>change(db,'admin',{...edit,details:{...a,phone:b.phone}}))
+ assert.deepEqual(e,initial)
+ change(db,'organizador',edit)
+ assert.equal(e.people[0].name,'Ana Vera')
+ assert.equal(e.people[0].level,7)
+ assert.equal(partnerOf(e.teams,b.id),c.id)
+ assert.equal(partnerOf(e.teams,a.id),d.id)
+ assert.throws(()=>change(db,'admin',edit))
+ change(db,'admin',{...edit,editKey:playerEditKey(e),partner:y.id})
+ assert.equal(partnerOf(e.teams,d.id),'')
+ change(db,'admin',{...edit,editKey:playerEditKey(e),player:x.id,details:x,partner:d.id})
+ assert.equal(e.teams.length,3)
+ change(db,'admin',{...edit,editKey:playerEditKey(e),partner:''})
+ assert.equal(e.teams.length,2)
+ assert.deepEqual(e.people.map(p=>p.id),initial.people.map(p=>p.id))
+ assert.deepEqual(view(db,'')[0].roster.singles,[a.name,y.name])
+})
+test('Cambios en juego mantienen los autores de los resultados y los puntos',()=>{
+ const db=demo(),e=db[3],id=e.id
+ const played=e.matches[0],prior=view(db,'')[3]
+ const oldNames=played.ids.map(id=>prior.teams.find(t=>t.id===id).name)
+ const points=standings(e,'A').map(t=>[t.id,t.pts,t.pj])
+ const player=e.people[0],partner=e.people[3].id
+ const edit={action:'editPlayer',id,player:player.id,details:{...player,level:5},partner,editKey:playerEditKey(e)}
+ assert.throws(()=>change(db,'admin',{...edit,partner:''}))
+ change(db,'admin',edit)
+ assert.deepEqual(view(db,'')[3].matches[0].playedNames,oldNames)
+ assert.deepEqual(standings(e,'A').map(t=>[t.id,t.pts,t.pj]),points)
+ assert.equal(partnerOf(e.teams,player.id),partner)
+ const index=e.matches.findIndex(m=>m.revision)
+ const input={action:'score',id,index,match:e.matches[index].ids.join(),sets:[[4,1]]}
+ assert.throws(()=>change(db,'organizador',input))
+ change(db,'organizador',{...input,revision:1})
+ assert.deepEqual(e.matches[index].sets,[[4,1]])
+})
+test('Escalera limita los cambios a las parejas pendientes de la ronda actual',()=>{
+ const db=[]
+ change(db,'admin',settings)
+ const e=db[0],id=e.id
+ for(let i=0;i<8;i+=2)change(db,'',{action:'register',id,people:people.slice(i,i+2)})
+ const act=(action,args={})=>change(db,'organizador',{action,id,...args})
+ act('close')
+ act('start',{zones:Object.fromEntries(e.teams.map(t=>[t.id,'A'])),mode:modes[0],rounds:2})
+ const play=index=>act('score',{index,match:e.matches[index].ids.join(),sets:[[4,0]]})
+ play(0)
+ const who=e.people[0]
+ assert.throws(()=>act('editPlayer',{player:who.id,details:who,partner:e.people[7].id,editKey:playerEditKey(e)}))
+ play(1)
+ const first=structuredClone(e.teams)
+ act('next')
+ const current=currentTeams(e)
+ const partner=current[1].ids.find(i=>e.people.find(p=>p.id===i).gender!==who.gender)
+ act('editPlayer',{player:who.id,details:who,partner,editKey:playerEditKey(e)})
+ assert.deepEqual(e.teams.slice(0,4),first)
+ assert.equal(partnerOf(currentTeams(e),who.id),partner)
+})
 test('Reprogramar y cambiar precio y cupo preserva altas, parejas, cierre y resultados',()=>{
  const db=demo(),e=db[0],id=e.id
  const before=structuredClone(e)

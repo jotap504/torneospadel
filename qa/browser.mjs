@@ -53,8 +53,7 @@ await isolated(async (url,reset,root)=>{
    const saved=await state()
    for(const k in e)assert.equal(saved[k],e[k],k)
    if(index===0){
-    await click('Gestionar')
-    await click('Editar torneo')
+    await click('Editar torneo '+e.title)
     await field('courts',2)
     await field('conditions','Inscripción de 4ta y 5ta')
     await click('4ta')
@@ -163,6 +162,27 @@ await isolated(async (url,reset,root)=>{
    if(t===2||m)await p.getByLabel('Rondas',{exact:true}).fill(String(rounds))
    await click('Publicar partidos')
    await wait('Cargar resultado')
+   if(index===1){
+    await click('Inscriptos (8)')
+    await click('Editar a Socio 000')
+    await field('name','Socia actualizada')
+    await field('uf','501')
+    await field('phone','1199999999')
+    await p.locator('select[name=level]').selectOption('7')
+    const players=(await (await p.request.get(url+'/api/club')).json()).events[0].people
+    await p.locator('select[name=partner]').selectOption(players[2].id)
+    await p.getByText('Socia actualizada / Socio 002',{exact:true}).waitFor()
+    await p.getByText('Socio 001 / Socio 003',{exact:true}).waitFor()
+    await click('Guardar inscripto')
+    await wait('Editar a Socia actualizada')
+    const saved=(await (await p.request.get(url+'/api/club')).json()).events[0]
+    assert.deepEqual(saved.people.map(p=>p.id),players.map(p=>p.id))
+    assert.equal(saved.people[0].level,7)
+    assert.equal(saved.people[0].phone,'1199999999')
+    assert.equal(saved.people[0].uf,'501')
+    assert.equal(saved.teams[0].name,'Socia actualizada / Socio 002')
+    assert.equal(saved.teams[1].name,'Socio 001 / Socio 003')
+   }
    let n=0
    while(true){
     while(await button('Cargar resultado').count()){

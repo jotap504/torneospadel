@@ -1,5 +1,5 @@
 import {randomUUID as uid} from 'node:crypto'
-import {categories,types,modes,check,fixture,score,today,ladder,levels,schedule,minimumCapacity} from './rules.mjs'
+import {categories,types,modes,check,fixture,score,today,ladder,levels,schedule,minimumCapacity,partnerPlan,playerEditKey} from './rules.mjs'
 function validateBooking({date,time,capacity,cost},previous){
  if(!previous.date||date!==previous.date||time!==previous.time){
   check(typeof date==='string'&&typeof time==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&date>=today()&&/^([01]\d|2[0-3]):[0-5]\d$/.test(time)&&Date.parse(date+'T'+time+':00-03:00')>Date.now(),'Elegí fecha y hora futuras')
@@ -17,6 +17,16 @@ function allowedLevels(selected=levels){
 }
 const str=(v,n=100)=>{check(typeof v==='string'&&v.trim().length<=n,'Revisá la longitud del texto');return v.trim()}
 const compatible=(e,p)=>e.category!=='Mixto'||p.length===1||p[0].gender!==p[1].gender
+function playerDetails(e,p,id){
+ const name=str(p.name,60),phone=str(p.phone,28).replace(/[ +()\-]/g,''),uf=str(p.uf,15),gender=p.gender
+ check(name.length>2&&/^\d{8,15}$/.test(phone)&&uf&&['Hombre','Mujer'].includes(gender),'Completá nombre, UF y celular de 8 a 15 dígitos')
+ check(e.category==='Mixto'||gender===(e.category==='Damas'?'Mujer':'Hombre'),'Revisá la categoría')
+ const others=e.people.filter(x=>x.id!==id)
+ check(!others.some(x=>x.phone===phone||x.uf.toLowerCase()===uf.toLowerCase()&&x.name.toLowerCase()===name.toLowerCase()),'Ya hay una inscripción con esos datos')
+ if(e.category==='Mixto')check(others.filter(x=>x.gender===gender).length<e.capacity/2,'No quedan lugares para '+gender.toLowerCase()+' en mixto')
+ check((e.levels??levels).includes(p.level),'Elegí una categoría habilitada para cada jugador')
+ return {id:id??uid(),name,phone,uf,gender,level:p.level}
+}
 export function change(db,role,b){
  const admin=role==='admin'
  const e=db.find(x=>x.id===b.id)
@@ -64,13 +74,7 @@ export function change(db,role,b){
   check(e.status==='open'&&Date.parse(e.date+'T'+e.time+':00-03:00')>Date.now(),'La inscripción cerró')
   check(Array.isArray(b.people)&&[1,2].includes(b.people.length)&&(!e.required||b.people.length===2)&&e.people.length+b.people.length<=e.capacity,'Revisá el cupo y la cantidad de jugadores')
   const ps=b.people.map(p=>{
-   const name=str(p.name,60),phone=str(p.phone,28).replace(/[ +()\-]/g,''),uf=str(p.uf,15),gender=p.gender
-   check(name.length>2&&/^\d{8,15}$/.test(phone)&&uf&&['Hombre','Mujer'].includes(gender),'Completá nombre, UF y celular de 8 a 15 dígitos')
-   check(e.category==='Mixto'||gender===(e.category==='Damas'?'Mujer':'Hombre'),'Revisá la categoría')
-   check(!e.people.some(x=>x.phone===phone||x.uf.toLowerCase()===uf.toLowerCase()&&x.name.toLowerCase()===name.toLowerCase()),'Ya hay una inscripción con esos datos')
-   if(e.category==='Mixto')check(e.people.filter(x=>x.gender===gender).length<e.capacity/2,'No quedan lugares para '+gender.toLowerCase()+' en mixto')
-   check((e.levels??levels).includes(p.level),'Elegí una categoría habilitada para cada jugador')
-   const player={id:uid(),name,phone,uf,gender,level:p.level}
+   const player=playerDetails(e,p)
    e.people.push(player)
    return player
   })
@@ -79,6 +83,30 @@ export function change(db,role,b){
   return
  }
  check(role,'Iniciá sesión para gestionar el torneo')
+ if(b.action==='editPlayer'){
+  check(['admin','organizador'].includes(role)&&e.status!=='cancelled','No se puede editar esta inscripción.')
+  const original=person(b.player)
+  check(original&&b.editKey===playerEditKey(e),'La lista cambió. Volvé a abrir el inscripto.')
+  const edited=playerDetails(e,b.details,original.id)
+  const changes=partnerPlan(e,original.id,b.partner)
+  const affected=new Set(changes.map(c=>c.team))
+  const newTeams=e.teams.map(t=>{
+   const change=changes.find(c=>c.team===t.id)
+   return change?{...t,ids:change.ids}:t
+  }).filter(t=>t.ids.length)
+  for(const c of changes)if(!c.team)newTeams.push({id:uid(),ids:c.ids,zone:'A'})
+  check(newTeams.every(t=>compatible(e,t.ids.map(id=>id===edited.id?edited:person(id)))),'En mixto cada pareja debe tener un hombre y una mujer.')
+  for(const m of e.matches){
+   if(!m.ids.some(id=>affected.has(id)))continue
+   if(m.sets){
+    m.playedBy??=m.ids.map(id=>e.teams.find(t=>t.id===id).ids.slice())
+   }else m.revision=(m.revision??0)+1
+  }
+  Object.assign(original,edited)
+  e.teams=newTeams
+  e.playerRevision=(e.playerRevision??0)+1
+  return
+ }
  if(b.action==='cancel'&&admin&&['open','closed'].includes(e.status)){e.status='cancelled';return}
  if(b.action==='close'&&e.status==='open'){e.status='closed';return}
  if(['open','closed'].includes(e.status)&&b.action==='remove'){
@@ -112,7 +140,7 @@ export function change(db,role,b){
  if(b.action==='score'&&e.status==='live'){
   if(e.rounds)check(e.matches[b.index]?.r===e.matches.at(-1).r,'La ronda ya cerró')
   score(e,b.sets)
-  check(e.matches[b.index]&&e.matches[b.index].ids.join()===b.match,'Revisá el partido')
+  check(e.matches[b.index]&&e.matches[b.index].ids.join()===b.match&&(b.revision??0)===(e.matches[b.index].revision??0),'Revisá el partido y las parejas antes de cargar el resultado.')
   e.matches[b.index].sets=b.sets
   return
  }
@@ -147,6 +175,7 @@ export function view(db,role){
   const pairNames=t=>t.ids.map(id=>names.get(id))
   const result={...e,levels:e.levels??levels,count:people.length,...(role?{people}:{}),
    teams:role||e.matches.length?teams.map(t=>({...t,names:pairNames(t),name:pairNames(t).join(' / ')})):[]}
+  result.matches=e.matches.map(({playedBy,...m})=>playedBy?{...m,playedNames:playedBy.map(ids=>ids.map(id=>names.get(id)).join(' / '))}:m)
   if(e.showRoster===true&&e.status!=='cancelled'){
    const initial=e.rounds?teams.slice(0,people.length/2):teams
    const paired=new Set(initial.flatMap(t=>t.ids))

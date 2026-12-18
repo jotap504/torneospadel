@@ -1,6 +1,41 @@
 export const types=['Cancha Abierta','Torneo Americano','Torneo Escalera']
 export const categories=['Mixto','Damas','Caballeros']
 export const levels=[4,5,6,7]
+export function currentTeams(e){
+ if(!e.rounds)return e.teams
+ const round=e.matches.at(-1)?.r
+ const ids=new Set(e.matches.filter(m=>m.r===round).flatMap(m=>m.ids))
+ return e.teams.filter(t=>ids.has(t.id))
+}
+export function partnerOf(teams,id){
+ return teams.find(t=>t.ids.includes(id))?.ids.find(i=>i!==id)??''
+}
+// Maintain the existing team IDs so published matches and zones remain linked.
+export function playerEditKey(e){
+ return JSON.stringify([e.status,e.playerRevision??0,e.matches.at(-1)?.r,currentTeams(e).map(t=>[t.id,...t.ids])])
+}
+export function partnerPlan(e,id,next){
+ const teams=currentTeams(e)
+ const first=teams.find(t=>t.ids.includes(id))
+ const second=next?teams.find(t=>t.ids.includes(next)):null
+ const old=partnerOf(teams,id),other=partnerOf(teams,next)
+ if(next===old)return []
+ check(next!==id&&(!next||e.people.some(p=>p.id===next)),'Elegí otro inscripto.')
+ if(e.matches.length){
+  check(e.status==='live'&&first&&second,'Con partidos publicados, todos deben tener pareja.')
+  check(first.zone===second.zone,'Elegí a alguien de la misma zona.')
+  for(const t of [first,second]){
+   check(e.matches.some(m=>!m.sets&&m.ids.includes(t.id)),'Ambas parejas deben tener partidos pendientes.')
+  }
+ }else{
+  check(!e.required||next,'Este evento requiere inscripción en pareja.')
+  check(!e.required||!second||first,'Elegí a otra persona sin pareja.')
+ }
+ const changes=[]
+ if(first||next)changes.push({team:first?.id??second?.id,ids:next?[id,next]:[]})
+ if(first&&second)changes.push({team:second.id,ids:[old,other]})
+ return changes
+}
 export const capacityStep=type=>type===types[2]?4:2
 export function minimumCapacity({type,category,people=[]}){
  const step=capacityStep(type)
