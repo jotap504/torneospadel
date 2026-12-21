@@ -219,7 +219,10 @@ function EditPlayer({e,player,send,back}){
  <button type="button" className="light" onClick={back}>Volver sin guardar</button>
  </form>
 }
-function Batch({e,send,back}){
+function Batch({e,send,back,pendingZones,onSaved}){
+ const [order,sortBy]=state('default')
+ const [zones,setZones]=state(pendingZones)
+ const zoneOf=t=>zones[t.id]??t.zone??'A'
  const [base]=state(e)
  const [people,setPeople]=state(base.people)
  const [groups,setGroups]=state([])
@@ -234,7 +237,7 @@ function Batch({e,send,back}){
  const key=tableKey(base)
  const stale=tableKey(e)!==key
  const changes=people.slice(0,base.count).flatMap((p,i)=>p===base.people[i]?[]:[[i,p]])
- const dirty=!!(changes.length||groups.length||history.length)
+ const dirty=!!(changes.length||groups.length||history.length||original.some(t=>zoneOf(t)!==t.zone))
  function field(i,k,v){
   setPeople(people.map((p,j)=>i===j?{...p,[k]:v}:p))
  }
@@ -248,11 +251,24 @@ function Batch({e,send,back}){
  const initial=[...original,...groups.filter(g=>g.ids.length===2).map(g=>({...g,zone:'A'}))]
  const active=history.reduce((teams,[i,j],step)=>{
   const plan=partnerPlan({...base,people,teams},people[i].id,people[j]?.id??'')
-  return applyPartners({teams},plan,()=>'team-'+step)
+  return applyPartners({teams},plan,()=>'team-'+step+'-'+people[i].id+'-'+people[j]?.id)
  },initial)
  const assignments=new Map(active.flatMap(t=>t.ids.map(id=>[id,t])))
  const pending=new Set(e.matches.filter(m=>!m.sets).flatMap(m=>m.ids))
  const byId=new Map(people.map((p,i)=>[p.id,i]))
+ // Keep player indices stable for edits and swaps, independent of display order.
+ const blocks=people.flatMap((player,i)=>{
+  const team=assignments.get(player.id)
+  const indices=team?team.ids.map(id=>byId.get(id)).sort((a,b)=>a-b):[i]
+  if(indices[0]!==i)return []
+  const levels=indices.map(n=>people[n].level||0).sort((a,b)=>a-b)
+  return [{team,indices,levels}]
+ })
+ if(order!=='default')blocks.sort((a,b)=>{
+  const [x,y=x]=a.levels,[u,v=u]=b.levels
+  if(!x||!u)return Number(!x)-Number(!u)
+  return (order==='asc'?1:-1)*(x-u||y-v)
+ })
  const partner=id=>assignments.get(id)?.ids.find(x=>x!==id)??''
  const label=id=>{
   const i=byId.get(id),p=people[i]
@@ -271,7 +287,8 @@ function Batch({e,send,back}){
   ev.preventDefault()
   if(history.length&&e.matches.length&&!confirm('¿Cambiar las parejas para los partidos pendientes? Se conservan los resultados cargados.'))return
   const rows=groups.map(g=>g.ids.map(id=>people[byId.get(id)]))
-  if(await send({action:'saveTable',key,edits:changes,groups:rows,swaps:history}))back()
+  const allocation=setup?active.map(t=>[...t.ids.map(id=>byId.get(id)),zoneOf(t)]):undefined
+  if(await send({action:'saveTable',key,edits:changes,groups:rows,swaps:history,zones:allocation}))onSaved()
  }
  return <form className="batch" onSubmit={save}>
  <h2 ref={heading}>Tabla de inscriptos</h2>
@@ -281,9 +298,18 @@ function Batch({e,send,back}){
  {e.status==='closed'&&<small>La inscripción pública seguirá cerrada.</small>}
  {e.status==='live'&&<small>Solo podés intercambiar parejas de la misma zona con partidos pendientes{e.rounds?' en esta ronda':''}. Se mantienen los resultados y puntos.</small>}
  {stale&&<p className="error">La lista cambió. Volvé a abrir la tabla antes de guardar.</p>}
+ {people.length>0&&<div className="table-order">
+ <label>Ordenar por categoría<select value={order} onChange={ev=>sortBy(ev.target.value)}>
+ <option value="default">Orden de inscripción</option>
+ <option value="asc">4ta a 7ma</option><option value="desc">7ma a 4ta</option>
+ </select></label>
+ <small>Las parejas se ordenan por la categoría más alta de sus dos jugadores. {setup?'Escribí la misma zona para las parejas que jugarán entre sí.':'Las zonas ya están publicadas.'}</small>
+ </div>}
  {people.length>0&&<table>
- <thead><tr>{['N.º','Nombre y apellido','UF','Celular',...(mixed?['Género']:[]),'Categoría','Pareja',''].map(h=><th key={h}>{h}</th>)}</tr></thead>
- <tbody>{people.map((p,i)=>{
+ <thead><tr>{['N.º','Nombre y apellido','UF','Celular',...(mixed?['Género']:[]),'Categoría','Pareja','Zona',''].map(h=><th key={h}>{h}</th>)}</tr></thead>
+ {blocks.map(({team,indices})=><tbody key={people[indices[0]].id}>
+ {indices.map((i,row)=>{
+  const p=people[i]
   const current=partner(p.id)
   const group=groups.find(g=>g.ids[0]===p.id)
   const changed=partnerOf(initial,p.id)!==current
@@ -311,9 +337,12 @@ function Batch({e,send,back}){
    {single&&<option value="">Sin pareja</option>}
    {options.map(q=><option key={q.id} value={q.id}>{label(q.id)}</option>)}
   </select></label>{changed&&<small>Antes · {label(was)}</small>}</td>
+  {row===0&&<td rowSpan={indices.length} className="team-zone">{team?<label><span>Zona de la pareja</span>
+   <input aria-label={'Zona de '+indices.map(n=>people[n].name||'Fila '+(n+1)).join(' / ')} value={zoneOf(team)} required pattern=".*\S.*" maxLength={24} readOnly={!setup}
+    onChange={ev=>setZones({...zones,[team.id]:ev.target.value.toUpperCase()})}/></label>:'—'}</td>}
   <td>{group&&<button className="link" type="button" aria-label={'Quitar inscripción '+(i+1)} onClick={()=>remove(group)}><Trash2/></button>}</td>
   </tr>
- })}</tbody>
+ })}</tbody>)}
  </table>}
  {history.length>0&&<button className="light" type="button" onClick={()=>setHistory(history.slice(0,-1))}>Deshacer último cambio de pareja</button>}
  {setup&&<div className="manage-tools">
@@ -333,7 +362,7 @@ function Manage({e,send,admin,invite,edit,clearError}){
  const [mode,M]=state(modes[0]),[rounds,R]=state(3),[zones,Z]=state({})
  const free=e.people.filter(p=>!e.teams.some(t=>t.ids.includes(p.id)))
  const esc=e.type===types[2]
- const zoneMap=Object.fromEntries(e.teams.map(t=>[t.id,zones[t.id]??'A']))
+ const zoneMap=Object.fromEntries(e.teams.map(t=>[t.id,zones[t.id]??t.zone??'A']))
  let estimate,valid=false
  try{
  const teams=e.teams.map(t=>({...t,zone:zoneMap[t.id].trim().toUpperCase()}))
@@ -349,7 +378,7 @@ function Manage({e,send,admin,invite,edit,clearError}){
  if(slots)estimate=slots+' turnos · aprox. '+slots*(e.sets===3?90:e.mini?20:e.games===4?25:e.games===5?30:40)+' min con cambios de cancha'
  }catch(err){estimate=err.message}
  const setup=['open','closed'].includes(e.status)
- if(editing==="batch")return <Batch e={e} send={send} back={back}/>
+ if(editing==="batch")return <Batch e={e} send={send} back={back} pendingZones={zones} onSaved={()=>{Z({});back()}}/>
  if(editing)return <EditPlayer e={e} player={editing} send={send} back={back}/>
  return <><div className="manage-tools">
  {e.status!=='cancelled'&&<button onClick={edit}><Pencil/>Editar torneo</button>}

@@ -112,20 +112,27 @@ dialog:has(.batch){width:min(1260px,96%)}
 .batch label span{display:none}
 .batch th,.batch td{text-align:left}
 .batch table{table-layout:fixed}
-.batch tbody tr:nth-child(odd){background:#f2f7f3}
+.table-order{display:flex;align-items:center;gap:16px;margin:16px 0}
+.table-order label{flex:0 0 210px}
+.batch tbody{border-top:3px solid #aecbc0}
+.batch tbody:nth-child(even){background:#ecf6f0}
+.batch .team-zone input{font-weight:800;text-align:center;color:var(--green);border-color:#7ea897}
+.batch th:nth-last-child(2){width:8%}
 .batch tbody tr.modified{background:#fff5ce}
-.batch td.partner,.batch th:nth-last-child(2){width:24%}
+.batch td.partner,.batch th:nth-last-child(3){width:20%}
 .batch th:last-child{width:42px}
 .batch th:nth-child(3){width:9%}
 .batch th:nth-child(4){width:16%}
-.batch th:nth-last-child(3),.batch th:nth-last-child(4):nth-child(5){width:112px}
+.batch th:nth-last-child(4),.batch th:nth-last-child(5):nth-child(5){width:112px}
 .batch small{display:block}
 .batch select{padding-right:4px}
 .batch th:first-child{width:46px}
-.batch td:nth-child(3){width:11%}
-.batch td:nth-child(4){width:21%}
-.batch td:has(select){width:125px}
-@media(max-width:1030px){
+@media(max-width:1120px){
+.table-order{display:block}
+.table-order small{margin-top:8px}
+.batch tbody{margin-top:12px;border:2px solid #90baaa;border-radius:12px;overflow:hidden}
+.batch .team-zone{grid-column:1/-1}
+.batch tr:only-child .team-zone{display:none}
 .batch td.partner{grid-column:1/-1}
 .batch thead{display:none}
 .batch table,.batch tbody{display:block}

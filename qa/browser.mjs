@@ -173,7 +173,7 @@ await isolated(async (url,reset,root)=>{
     await click('Tabla de inscriptos')
     const rows=p.locator('.batch tbody tr')
     assert.equal(await rows.count(),e.capacity)
-    const partner=i=>rows.nth(i).getByLabel('Pareja',{exact:true})
+    const partner=i=>p.locator('.batch tr').filter({has:p.locator('[name="'+i+'-name"]')}).getByLabel('Pareja',{exact:true})
     const people=(await (await p.request.get(url+'/api/club')).json()).events[0].people
     await rows.first().locator('[name$="-uf"]').fill('977')
     await rows.first().locator('[name$="-level"]').selectOption('7')
@@ -184,11 +184,22 @@ await isolated(async (url,reset,root)=>{
     await click('Deshacer último cambio de pareja')
     assert.equal(await partner(1).inputValue(),people[0].id)
     await partner(0).selectOption(people[5].id)
+    const block=p.locator('.batch tbody').filter({has:p.locator('[name="0-name"]')})
+    assert.equal(await block.locator('[name="5-name"]').count(),1)
+    await p.getByLabel('Ordenar por categoría').selectOption('asc')
+    assert.equal(await block.locator('tr').count(),2)
+    await block.locator('.team-zone input').fill('b')
+    await p.getByLabel('Ordenar por categoría').selectOption('desc')
+    assert.equal(await block.locator('.team-zone input').inputValue(),'B')
     await click('Guardar cambios')
     await wait('Reabrir inscripción')
     const updated=(await (await p.request.get(url+'/api/club')).json()).events[0]
     assert.equal(updated.people[0].level,7)
     assert.equal(updated.people[0].uf,'977')
+    assert.equal(updated.teams.find(t=>t.ids.includes(people[0].id)).zone,'B')
+    await click('Tabla de inscriptos')
+    assert.equal(await block.locator('.team-zone input').inputValue(),'B')
+    await click('Volver sin guardar')
     assert.ok(updated.teams.some(t=>t.ids.includes(people[1].id)&&t.ids.includes(people[4].id)))
    }
    for(let left=singles-(batch?2:0);left;left-=2){
@@ -199,9 +210,14 @@ await isolated(async (url,reset,root)=>{
     await p.waitForFunction(n=>document.querySelectorAll('input[name=player]').length===n,left-2)
    }
    await wait('Publicar partidos')
+   if(batch)await click('Tabla de inscriptos')
    let k=0
    for(const [j,size] of groups.entries()){
     for(let a=0;a<size;a++)await p.locator('input[aria-label^="Zona de"]').nth(k++).fill(String.fromCharCode(65+j))
+   }
+   if(batch){
+    await click('Guardar cambios')
+    await wait('Publicar partidos')
    }
    if(t!==2)await select('¿Cómo se juega en cada zona?',modes[m])
    if(t===2||m)await p.getByLabel('Rondas',{exact:true}).fill(String(rounds))

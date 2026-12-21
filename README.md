@@ -18,6 +18,8 @@ En **Gestión → Gestionar → Editar torneo**, ambos perfiles pueden cambiar e
 
 Desde **Gestión → Gestionar → Tabla de inscriptos** podés editar datos y categorías, elegir un compañero en la columna **Pareja** y revisar las filas resaltadas antes de guardar. Si ambos jugadores ya tienen pareja, los compañeros anteriores quedan juntos. Podés deshacer el último cambio de pareja. Antes de publicar partidos también podés sumar varias altas individuales o en pareja en la misma tabla. Si la inscripción en pareja es obligatoria, solo se ofrecen parejas. La carga interna permite sumar gente después del cierre sin reabrir la inscripción web.
 
+En la tabla cada pareja ocupa dos filas juntas. Podés ordenar de 4ta a 7ma o al revés según la categoría más alta de la pareja y, en caso de empate, la del compañero. El orden es solo visual. Escribí la zona una vez por pareja y elegí **Guardar cambios**. Las zonas se conservan al cerrar inscripciones y se bloquean al publicar los partidos.
+
 La lista pública está desactivada por defecto. Al activar **Mostrar «Ver inscriptos» al público**, cualquier visitante puede ver nombres, parejas y jugadores que buscan compañero. En Escalera aparecen las parejas iniciales. Los partidos y sus resultados siguen siendo públicos independientemente de la lista. Solo la organización ve la UF, el celular y el nivel individual.
 
 El nivel se declara por jugador al inscribirse. Seleccioná de 4ta a 7ma, una o varias, o elegí Todas. No se pueden quitar categorías con jugadores ya anotados en ellas. Los eventos anteriores aceptan todas hasta que se editen y conservan las inscripciones previas sin asignarles un nivel.

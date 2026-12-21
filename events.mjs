@@ -102,6 +102,19 @@ export function change(db,role,b){
    updatePartners(draft,partnerPlan(draft,draft.people[a].id,draft.people[next]?.id??''))
   }
   if(!b.swaps.length)updatePartners(draft,[])
+  if(b.zones!==undefined){
+   check(['open','closed'].includes(e.status)&&!e.matches.length,'Las zonas ya están publicadas.')
+   check(Array.isArray(b.zones)&&b.zones.length===draft.teams.length,'Revisá las zonas.')
+   const zones=new Map()
+   for(const [a,bIndex,value] of b.zones){
+    check(Number.isInteger(a)&&Number.isInteger(bIndex)&&a!==bIndex,'Revisá la pareja.')
+    const team=draft.teams.find(t=>t.ids.includes(draft.people[a]?.id)&&t.ids.includes(draft.people[bIndex]?.id))
+    const zone=str(value,24).toUpperCase()
+    check(team&&!zones.has(team.id)&&zone&&zone.length<=24,'Revisá la zona de cada pareja.')
+    zones.set(team.id,zone)
+   }
+   draft.teams=draft.teams.map(t=>({...t,zone:zones.get(t.id)}))
+  }
   Object.assign(e,{people:draft.people,teams:draft.teams,matches:draft.matches,playerRevision:(e.playerRevision??0)+1})
   return
  }

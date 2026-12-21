@@ -284,3 +284,23 @@ test('Tabla en juego conserva marcadores y jugadores de partidos ya disputados',
  assert.deepEqual(e.matches[0].sets,[[4,1]])
  assert.equal(partnerOf(e.teams,e.people[0].id),e.people[3].id)
 })
+
+test('Las zonas se guardan por pareja, incluso para altas nuevas, y se bloquean al publicar',()=>{
+ const db=[]
+ change(db,'admin',settings)
+ const e=db[0],id=e.id
+ change(db,'organizador',{id,action:'staffRegister',version:0,groups:[people.slice(0,2),[people[2]],[people[3]]]})
+ const save={action:'saveTable',id,key:tableKey(e),edits:[],groups:[people.slice(4,6),people.slice(6,8)],swaps:[[2,3]],
+  zones:[[2,3,'roja'],[4,5,'verde'],[0,1,' verde '],[6,7,'roja']]}
+ const before=structuredClone(e)
+ for(const invalid of [[0,2,'X'],[5,4,'X'],[2,3,' ']]){
+  assert.throws(()=>change(db,'organizador',{...save,zones:[invalid,...save.zones.slice(1)]}))
+  assert.deepEqual(e,before)
+ }
+ change(db,'organizador',save)
+ assert.deepEqual(e.teams.map(t=>t.zone),['VERDE','VERDE','ROJA','ROJA'])
+ change(db,'organizador',{id,action:'close'})
+ change(db,'organizador',{id,action:'start',mode:modes[0],rounds:2,zones:Object.fromEntries(e.teams.map(t=>[t.id,t.zone]))})
+ assert.deepEqual(e.matches.map(m=>m.zone),['VERDE','ROJA'])
+ assert.throws(()=>change(db,'admin',{...save,key:tableKey(e),groups:[],swaps:[]}),/publicadas/)
+})
