@@ -161,3 +161,7 @@ dialog:has(.batch){width:min(1260px,96%)}
 .zone-grid strong{color:var(--green)}
 .zone-grid>div>div{padding-top:7px;margin-top:7px;border-top:1px solid #dae6dc}
 .zone-grid small{display:inline-block;margin:0 0 0 4px}
+
+.pair-plan label{display:block}
+.pair-plan input[type=checkbox]{margin-right:8px}
+.pair-plan small{display:inline-block}

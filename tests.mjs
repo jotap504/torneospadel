@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {change,view,demo} from './events.mjs'
 import {types,modes,score,schedule,fixture,ladder,standings} from './rules.mjs'
-import {currentTeams,partnerOf,playerEditKey,tableKey,proposeZones} from './rules.mjs'
+import {currentTeams,partnerOf,playerEditKey,tableKey,proposeZones,proposePairs} from './rules.mjs'
 const settings={action:'create',title:'Copa',type:types[2],category:'Mixto',date:'2099-01-01',time:'19:00',sets:1,games:4,mini:true,capacity:8,courts:1,cost:0,conditions:'',prize:''}
 const people=demo()[0].people.slice(0,8).map((p,i)=>({...p,level:4+i%4}))
 test('Editar un inscripto mantiene el ID, controla permisos, duplicados y parejas mixtas',()=>{
@@ -343,4 +343,37 @@ test('Zonas por categoría conservan parejas, agrupan niveles y evitan zonas de 
  players[4].level=undefined
  assert.throws(()=>plan(6,4),/categoría/)
  for(const size of [0,1,3.5,65])assert.throws(()=>plan(6,size))
+})
+
+test('Parejas por categoría priorizan coincidencias exactas y respetan parejas, niveles y género',()=>{
+ const ps=[4,5,5,5,4,6,7,undefined,5,5].map((level,id)=>({id,level,gender:id%2?'Mujer':'Hombre'}))
+ const teams=[{id:'prev',ids:[8,9],zone:'B'}]
+ const ids=pairs=>pairs.map(pair=>pair.map(p=>p.id))
+ const exact=proposePairs(teams,ps,true)
+ assert.deepEqual(ids(exact.pairs),[[1,2]])
+ assert.deepEqual(exact.pending.map(p=>p.id),[0,3,4,5,6,7])
+ const adjacent=proposePairs(teams,ps,true,true)
+ assert.deepEqual(ids(adjacent.pairs),[[1,2],[0,3],[5,6]])
+ assert.deepEqual(adjacent.pending.map(p=>p.id),[4,7])
+ for(const gender of ['Mujer','Hombre']){
+  const result=proposePairs(teams,ps.map(p=>({...p,gender})),false,true)
+  assert.deepEqual(ids(result.pairs),[[0,4],[1,2],[3,5]])
+  assert.deepEqual(result.pending.map(p=>p.id),[6,7])
+ }
+ assert.deepEqual(proposePairs([], [ps[0],ps[5]],true,true).pairs,[])
+})
+test('Las parejas propuestas admiten cambios manuales y se guardan junto a las zonas',()=>{
+ const db=[]
+ change(db,'admin',settings)
+ const e=db[0],id=e.id
+ change(db,'organizador',{id,action:'staffRegister',version:0,groups:[people.slice(0,2),...people.slice(2).map(p=>[p])]})
+ const original=structuredClone(e.teams[0])
+ const {pairs}=proposePairs(e.teams,e.people,true,true)
+ const swaps=pairs.map(pair=>pair.map(p=>e.people.indexOf(p)))
+ assert.deepEqual(swaps,[[4,5],[2,3],[6,7]])
+ swaps.push([2,5])
+ change(db,'organizador',{id,action:'saveTable',key:tableKey(e),edits:[],groups:[],swaps,zones:[[0,1,'A'],[2,5,'A'],[3,4,'B'],[6,7,'B']]})
+ assert.deepEqual(e.teams[0],{...original,zone:'A'})
+ assert.equal(partnerOf(e.teams,e.people[2].id),e.people[5].id)
+ assert.equal(e.teams.length,4)
 })

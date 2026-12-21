@@ -5,7 +5,7 @@ import '@fontsource-variable/manrope'
 import './style.css'
 import Invitation from './Invitation.jsx'
 import {Share2,Pencil,Check} from 'lucide-react'
-import {currentTeams,partnerOf,partnerPlan,playerEditKey,applyPartners,tableKey,proposeZones} from './rules.mjs'
+import {currentTeams,partnerOf,partnerPlan,playerEditKey,applyPartners,tableKey,proposeZones,proposePairs} from './rules.mjs'
 import {types,categories,modes,format,today,standings,ladder,schedule,fixture,levels,levelLabel,levelSummary,minimumCapacity,capacityStep} from './rules.mjs'
 const date=(e,opt)=>new Date(e.date+'T12:00').toLocaleDateString('es-AR',opt)
 const price=e=>e.cost?'$'+e.cost.toLocaleString('es-AR')+' por persona':'Gratis'
@@ -219,6 +219,25 @@ function EditPlayer({e,player,send,back}){
  <button type="button" className="light" onClick={back}>Volver sin guardar</button>
  </form>
 }
+function PairPlanner({teams,people,mixed,apply,cancel}){
+ const [adjacent,setAdjacent]=state(false)
+ const {pairs,pending}=proposePairs(teams,people,mixed,adjacent)
+ const player=p=><div key={p.id}>{p.name.trim()||'Fila '+(people.indexOf(p)+1)} <small>{levelLabel(p.level)||'Sin categoría'}{p.uf?' · UF '+p.uf:''}</small></div>
+ return <section className="zone-plan pair-plan">
+ <strong>Armar parejas por categoría</strong>
+ <p>Primero se agrupan jugadores de la misma categoría, por orden de inscripción. {mixed?'Cada pareja incluye un hombre y una mujer. ':''}Se conservan las parejas y zonas ya armadas.</p>
+ <label><input type="checkbox" checked={adjacent} onChange={ev=>setAdjacent(ev.target.checked)}/>Permitir también una categoría de diferencia</label>
+ <h3>{pairs.length===1?'1 pareja propuesta':pairs.length+' parejas propuestas'}</h3>
+ {pairs.length>0&&<div className="zone-grid">{pairs.map(([a,b],i)=><div key={a.id}>
+ <strong>Pareja {i+1}</strong>{player(a)}{player(b)}
+ </div>)}</div>}
+ {pending.length>0&&<><strong>Quedan sin pareja ({pending.length})</strong>{pending.map(player)}</>}
+ {!pairs.length&&<p>No hay coincidencias con este criterio. Podés armar parejas manualmente en la tabla.</p>}
+ <div className="manage-tools">
+ <button type="button" className="light" onClick={cancel}>Cancelar propuesta</button>
+ <button type="button" disabled={!pairs.length} onClick={()=>apply(pairs)}>Aplicar parejas</button>
+ </div></section>
+}
 function ZonePlanner({teams,people,ladderMode,apply,cancel}){
  const [limit,setLimit]=state('4')
  const names=new Map(people.map((p,i)=>[p.id,p.name.trim()||'Fila '+(i+1)]))
@@ -342,10 +361,16 @@ function Batch({e,send,back,pendingZones,onSaved}){
  {e.status==='live'&&<small>Solo podés intercambiar parejas de la misma zona con partidos pendientes{e.rounds?' en esta ronda':''}. Se mantienen los resultados y puntos.</small>}
  {stale&&<p className="error">La lista cambió. Volvé a abrir la tabla antes de guardar.</p>}
  {setup&&people.length>0&&!planning&&<div className="manage-tools">
- <button type="button" onClick={()=>setPlanning(true)}>Armar zonas por categoría</button>
+ {singles.length>0&&<button type="button" onClick={()=>setPlanning('pairs')}>Armar parejas por categoría</button>}
+ <button type="button" onClick={()=>setPlanning('zones')}>Armar zonas por categoría</button>
  {previous&&<button className="light" type="button" onClick={()=>{setZones(previous.zones);sortBy(previous.order);setPrevious(null)}}>Restaurar zonas anteriores</button>}
  </div>}
- {planning&&<ZonePlanner teams={active} people={people} ladderMode={e.type===types[2]}
+ {planning==='pairs'&&<PairPlanner teams={active} people={people} mixed={mixed}
+ cancel={()=>setPlanning(false)} apply={pairs=>{
+  setHistory([...history,...pairs.map(([a,b])=>[byId.get(a.id),byId.get(b.id)])])
+  setPlanning(false)
+ }}/>}
+ {planning==='zones'&&<ZonePlanner teams={active} people={people} ladderMode={e.type===types[2]}
  cancel={()=>setPlanning(false)} apply={plan=>{
   const next={...zones}
   for(const {zone,entries} of plan)for(const {team} of entries)next[team.id]=zone

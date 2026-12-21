@@ -55,6 +55,24 @@ export function minimumCapacity({type,category,people=[]}){
 export const levelLabel=n=>({4:'4ta',5:'5ta',6:'6ta',7:'7ma'})[n]
 export const levelSummary=e=>(e.levels??levels).length===4?'4ta a 7ma':e.levels.map(levelLabel).join(' · ')
 export const modes=['Todos contra todos','Por puntos']
+export function proposePairs(teams,people,mixed,adjacent=false){
+ const used=new Set(teams.flatMap(t=>t.ids))
+ const singles=people.filter(p=>!used.has(p.id))
+ const ranked=singles.filter(p=>levels.includes(p.level)).sort((a,b)=>a.level-b.level)
+ const pairs=[]
+ // First exhaust exact matches. Resolve ties by registration order.
+ for(const gap of adjacent?[0,1]:[0]){
+  for(const p of ranked){
+   if(used.has(p.id))continue
+   const q=ranked.find(q=>q.id!==p.id&&!used.has(q.id)&&q.level===p.level+gap&&(!mixed||p.gender!==q.gender))
+   if(!q)continue
+   used.add(p.id)
+   used.add(q.id)
+   pairs.push([p,q])
+  }
+ }
+ return {pairs,pending:singles.filter(p=>!used.has(p.id))}
+}
 export function proposeZones(teams,people,limit,ladderMode=false){
  check(Number.isInteger(limit)&&limit>=2&&limit<=64,'Elegí entre 2 y 64 parejas por zona.')
  check(teams.length>=2,'Armá al menos dos parejas para generar zonas.')
