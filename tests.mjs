@@ -293,7 +293,7 @@ test('Las zonas se guardan por pareja, incluso para altas nuevas, y se bloquean 
  const save={action:'saveTable',id,key:tableKey(e),edits:[],groups:[people.slice(4,6),people.slice(6,8)],swaps:[[2,3]],
   zones:[[2,3,'roja'],[4,5,'verde'],[0,1,' verde '],[6,7,'roja']]}
  const before=structuredClone(e)
- for(const invalid of [[0,2,'X'],[5,4,'X'],[2,3,' ']]){
+ for(const invalid of [[0,2,'X'],[5,4,'X'],[2,3,'x'.repeat(25)]]){
   assert.throws(()=>change(db,'organizador',{...save,zones:[invalid,...save.zones.slice(1)]}))
   assert.deepEqual(e,before)
  }
@@ -303,4 +303,19 @@ test('Las zonas se guardan por pareja, incluso para altas nuevas, y se bloquean 
  change(db,'organizador',{id,action:'start',mode:modes[0],rounds:2,zones:Object.fromEntries(e.teams.map(t=>[t.id,t.zone]))})
  assert.deepEqual(e.matches.map(m=>m.zone),['VERDE','ROJA'])
  assert.throws(()=>change(db,'admin',{...save,key:tableKey(e),groups:[],swaps:[]}),/publicadas/)
+})
+
+test('Las parejas nuevas y las zonas borradas quedan pendientes hasta asignarlas',()=>{
+ const db=[]
+ change(db,'admin',settings)
+ const e=db[0],id=e.id
+ change(db,'',{id,action:'register',people:people.slice(0,2)})
+ change(db,'organizador',{id,action:'staffRegister',version:0,groups:[people.slice(2,4)]})
+ assert.deepEqual(e.teams.map(t=>t.zone),['',''])
+ const save=zone=>change(db,'organizador',{id,action:'saveTable',key:tableKey(e),edits:[],swaps:[],groups:[],zones:[[0,1,'A'],[2,3,zone]]})
+ save('B')
+ save('  ')
+ assert.deepEqual(e.teams.map(t=>t.zone),['A',''])
+ change(db,'organizador',{id,action:'close'})
+ assert.throws(()=>change(db,'organizador',{id,action:'start',mode:modes[0],rounds:2,zones:Object.fromEntries(e.teams.map(t=>[t.id,t.zone]))}),/Falta una zona/)
 })

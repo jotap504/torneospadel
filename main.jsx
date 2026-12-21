@@ -222,7 +222,7 @@ function EditPlayer({e,player,send,back}){
 function Batch({e,send,back,pendingZones,onSaved}){
  const [order,sortBy]=state('default')
  const [zones,setZones]=state(pendingZones)
- const zoneOf=t=>zones[t.id]??t.zone??'A'
+ const zoneOf=t=>zones[t.id]??t.zone??''
  const [base]=state(e)
  const [people,setPeople]=state(base.people)
  const [groups,setGroups]=state([])
@@ -248,7 +248,7 @@ function Batch({e,send,back,pendingZones,onSaved}){
   setGroups([...groups,{id,ids}])
   setPeople([...people,...players])
  }
- const initial=[...original,...groups.filter(g=>g.ids.length===2).map(g=>({...g,zone:'A'}))]
+ const initial=[...original,...groups.filter(g=>g.ids.length===2).map(g=>({...g,zone:''}))]
  const active=history.reduce((teams,[i,j],step)=>{
   const plan=partnerPlan({...base,people,teams},people[i].id,people[j]?.id??'')
   return applyPartners({teams},plan,()=>'team-'+step+'-'+people[i].id+'-'+people[j]?.id)
@@ -264,7 +264,21 @@ function Batch({e,send,back,pendingZones,onSaved}){
   const levels=indices.map(n=>people[n].level||0).sort((a,b)=>a-b)
   return [{team,indices,levels}]
  })
- if(order!=='default')blocks.sort((a,b)=>{
+ const counts=new Map(),unassigned=[],singles=[]
+ for(const block of blocks){
+  const zone=block.team?zoneOf(block.team).trim().toUpperCase():''
+  block.zone=zone
+  if(!block.team)singles.push(block)
+  else if(!zone)unassigned.push(block)
+  else counts.set(zone,(counts.get(zone)??0)+1)
+ }
+ const compareZone=(a,b)=>a.localeCompare(b,'es',{numeric:true})
+ const byZone=order==='zoneAsc'||order==='zoneDesc'
+ if(byZone)blocks.sort((a,b)=>{
+  const rank=x=>x.zone?0:x.team?1:2
+  return rank(a)-rank(b)||(order==='zoneAsc'?1:-1)*compareZone(a.zone,b.zone)
+ })
+ else if(order!=='default')blocks.sort((a,b)=>{
   const [x,y=x]=a.levels,[u,v=u]=b.levels
   if(!x||!u)return Number(!x)-Number(!u)
   return (order==='asc'?1:-1)*(x-u||y-v)
@@ -298,12 +312,28 @@ function Batch({e,send,back,pendingZones,onSaved}){
  {e.status==='closed'&&<small>La inscripción pública seguirá cerrada.</small>}
  {e.status==='live'&&<small>Solo podés intercambiar parejas de la misma zona con partidos pendientes{e.rounds?' en esta ronda':''}. Se mantienen los resultados y puntos.</small>}
  {stale&&<p className="error">La lista cambió. Volvé a abrir la tabla antes de guardar.</p>}
+ {people.length>0&&<section className="zone-summary">
+ <strong>Parejas por zona</strong>
+ <div className="zone-counts">{[...counts].sort(([a],[b])=>compareZone(a,b)).map(([zone,n])=>
+  <span key={zone}>Zona {zone} · {n} {n===1?'pareja':'parejas'}</span>)}
+ {!counts.size&&<small>Todavía no hay zonas asignadas.</small>}</div>
+ {[[unassigned,'Sin zona'],[singles,'Sin pareja']].map(([items,title])=><div key={title} className="zone-pending">
+  <b>{title} ({items.length})</b>
+  {items.map(({indices,team})=><button type="button" className="link" key={indices[0]} onClick={ev=>{
+   const row=ev.currentTarget.form.elements.namedItem(indices[0]+'-name').closest('tbody')
+   const target=row.querySelector(team?'.team-zone input':'.partner select')
+   row.scrollIntoView({block:'center'})
+   target.focus({preventScroll:true})
+  }}>{indices.map(i=>people[i].name.trim()||'Fila '+(i+1)).join(' / ')}</button>)}
+ </div>)}
+ </section>}
  {people.length>0&&<div className="table-order">
- <label>Ordenar por categoría<select value={order} onChange={ev=>sortBy(ev.target.value)}>
+ <label>Ordenar por<select value={order} onChange={ev=>sortBy(ev.target.value)}>
  <option value="default">Orden de inscripción</option>
- <option value="asc">4ta a 7ma</option><option value="desc">7ma a 4ta</option>
+ <option value="zoneAsc">Zona · A a Z</option><option value="zoneDesc">Zona · Z a A</option>
+ <option value="asc">Categoría · 4ta a 7ma</option><option value="desc">Categoría · 7ma a 4ta</option>
  </select></label>
- <small>Las parejas se ordenan por la categoría más alta de sus dos jugadores. {setup?'Escribí la misma zona para las parejas que jugarán entre sí.':'Las zonas ya están publicadas.'}</small>
+ <small>{byZone?'Las parejas sin zona y los jugadores sin pareja aparecen al final. ':order!=='default'?'Se usa la categoría más alta de la pareja. ':''}{setup?'Escribí la misma zona para las parejas que jugarán entre sí.':'Las zonas ya están publicadas.'}</small>
  </div>}
  {people.length>0&&<table>
  <thead><tr>{['N.º','Nombre y apellido','UF','Celular',...(mixed?['Género']:[]),'Categoría','Pareja','Zona',''].map(h=><th key={h}>{h}</th>)}</tr></thead>
@@ -338,7 +368,7 @@ function Batch({e,send,back,pendingZones,onSaved}){
    {options.map(q=><option key={q.id} value={q.id}>{label(q.id)}</option>)}
   </select></label>{changed&&<small>Antes · {label(was)}</small>}</td>
   {row===0&&<td rowSpan={indices.length} className="team-zone">{team?<label><span>Zona de la pareja</span>
-   <input aria-label={'Zona de '+indices.map(n=>people[n].name||'Fila '+(n+1)).join(' / ')} value={zoneOf(team)} required pattern=".*\S.*" maxLength={24} readOnly={!setup}
+   <input aria-label={'Zona de '+indices.map(n=>people[n].name||'Fila '+(n+1)).join(' / ')} value={zoneOf(team)} placeholder="Sin zona" maxLength={24} readOnly={!setup}
     onChange={ev=>setZones({...zones,[team.id]:ev.target.value.toUpperCase()})}/></label>:'—'}</td>}
   <td>{group&&<button className="link" type="button" aria-label={'Quitar inscripción '+(i+1)} onClick={()=>remove(group)}><Trash2/></button>}</td>
   </tr>
@@ -362,7 +392,7 @@ function Manage({e,send,admin,invite,edit,clearError}){
  const [mode,M]=state(modes[0]),[rounds,R]=state(3),[zones,Z]=state({})
  const free=e.people.filter(p=>!e.teams.some(t=>t.ids.includes(p.id)))
  const esc=e.type===types[2]
- const zoneMap=Object.fromEntries(e.teams.map(t=>[t.id,zones[t.id]??t.zone??'A']))
+ const zoneMap=Object.fromEntries(e.teams.map(t=>[t.id,zones[t.id]??t.zone??'']))
  let estimate,valid=false
  try{
  const teams=e.teams.map(t=>({...t,zone:zoneMap[t.id].trim().toUpperCase()}))
@@ -395,7 +425,7 @@ function Manage({e,send,admin,invite,edit,clearError}){
  <h3>Sin pareja · elegí dos</h3>{free.map(p=><label key={p.id}><input type="checkbox" value={p.id} name="player"/>{p.name} · {p.gender} · {levelLabel(p.level)||'Sin categoría'}</label>)}
  <button>Formar pareja</button></form>}
  <h3>Parejas y zonas por nivel</h3><p>Usá el mismo nombre de zona para quienes van a jugar entre sí.</p>
- {e.teams.map(t=><div key={t.id} className="line"><span>{t.name}<br/><small>{t.ids.map(id=>levelLabel(e.people.find(p=>p.id===id)?.level)||'Sin categoría').join(' / ')}</small><button className="link" onClick={()=>send({action:'split',team:t.id})}>Separar</button></span><input aria-label={'Zona de '+t.name} style={{width:105}} maxLength={24} value={zoneMap[t.id]} onChange={ev=>Z({...zones,[t.id]:ev.target.value})}/></div>)}
+ {e.teams.map(t=><div key={t.id} className="line"><span>{t.name}<br/><small>{t.ids.map(id=>levelLabel(e.people.find(p=>p.id===id)?.level)||'Sin categoría').join(' / ')}</small><button className="link" onClick={()=>send({action:'split',team:t.id})}>Separar</button></span><input aria-label={'Zona de '+t.name} style={{width:105}} maxLength={24} placeholder="Sin zona" value={zoneMap[t.id]} onChange={ev=>Z({...zones,[t.id]:ev.target.value})}/></div>)}
  {!free.length&&e.teams.length>=2&&<section>
  {esc?<b>Escalera por ranking individual</b>:<Select label="¿Cómo se juega en cada zona?" items={modes} value={mode} onChange={ev=>M(ev.target.value)}/>}
  {(esc||mode===modes[1])&&<Field label="Rondas" type="number" min="1" max="24" value={rounds} onChange={ev=>R(+ev.target.value)}/>}

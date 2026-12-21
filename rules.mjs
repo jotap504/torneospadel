@@ -20,7 +20,7 @@ export function tableKey(e){
 export function applyPartners(e,changes,newId){
  const byTeam=new Map(changes.map(c=>[c.team,c.ids]))
  const teams=e.teams.map(t=>byTeam.has(t.id)?{...t,ids:byTeam.get(t.id)}:t).filter(t=>t.ids.length)
- for(const c of changes)if(!c.team)teams.push({id:newId(),ids:c.ids,zone:'A'})
+ for(const c of changes)if(!c.team)teams.push({id:newId(),ids:c.ids,zone:''})
  return teams
 }
 export function partnerPlan(e,id,next){

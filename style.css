@@ -142,3 +142,11 @@ dialog:has(.batch){width:min(1260px,96%)}
 .batch td:last-child{grid-area:1/2;text-align:right}
 .batch label span{display:block}
 }
+
+.zone-summary{background:#f3f8f5;border:1px solid #d6e5dc}
+.zone-counts,.zone-pending{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:10px;font-size:14px}
+.zone-counts span{background:#d9eee2;color:#124536;padding:6px 10px;border-radius:8px;font-weight:800}
+.zone-pending{border-top:1px solid #d6e5dc;padding-top:8px}
+.zone-pending .link{background:white;padding:4px 9px;text-align:left;white-space:normal}
+.batch .team-zone input:placeholder-shown{background:#fff6e0;border-color:#cc9731;padding-inline:4px;font-size:14px}
+.batch tbody:focus-within{outline:2px solid #348465;outline-offset:1px}

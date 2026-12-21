@@ -80,7 +80,7 @@ export function change(db,role,b){
  const free=id=>person(id)&&!e.teams.some(t=>t.ids.includes(id))
  function pair(ids){
   check(ids.length===2&&ids[0]!==ids[1]&&ids.every(free)&&compatible(e,ids.map(person)),'Elegí dos participantes disponibles y compatibles')
-  e.teams.push({id:uid(),ids,zone:'A'})
+  e.teams.push({id:uid(),ids,zone:''})
  }
  if(b.action==='saveTable'){
   check((admin||role==='organizador')&&e.status!=='cancelled','No se puede editar esta lista.')
@@ -110,7 +110,7 @@ export function change(db,role,b){
     check(Number.isInteger(a)&&Number.isInteger(bIndex)&&a!==bIndex,'Revisá la pareja.')
     const team=draft.teams.find(t=>t.ids.includes(draft.people[a]?.id)&&t.ids.includes(draft.people[bIndex]?.id))
     const zone=str(value,24).toUpperCase()
-    check(team&&!zones.has(team.id)&&zone&&zone.length<=24,'Revisá la zona de cada pareja.')
+    check(team&&!zones.has(team.id)&&zone.length<=24,'Revisá la zona de cada pareja.')
     zones.set(team.id,zone)
    }
    draft.teams=draft.teams.map(t=>({...t,zone:zones.get(t.id)}))
@@ -134,7 +134,7 @@ export function change(db,role,b){
      return player
     })
     check(compatible(e,players),'En mixto se necesita un hombre y una mujer.')
-    if(players.length===2)draft.teams.push({id:uid(),ids:players.map(p=>p.id),zone:'A'})
+    if(players.length===2)draft.teams.push({id:uid(),ids:players.map(p=>p.id),zone:''})
    }catch(err){throw Error('Inscripción '+(i+1)+' · '+err.message)}
   }
   e.people=draft.people
