@@ -150,3 +150,14 @@ dialog:has(.batch){width:min(1260px,96%)}
 .zone-pending .link{background:white;padding:4px 9px;text-align:left;white-space:normal}
 .batch .team-zone input:placeholder-shown{background:#fff6e0;border-color:#cc9731;padding-inline:4px;font-size:14px}
 .batch tbody:focus-within{outline:2px solid #348465;outline-offset:1px}
+
+.zone-plan{background:#eef6f0;border:1px solid #aacbb7}
+.zone-plan label{display:flex;align-items:center;justify-content:space-between;gap:14px;font-weight:800}
+.zone-plan input{max-width:82px}
+.zone-plan small{margin-top:6px}
+.zone-plan [role=alert]{color:#913621}
+.zone-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px;margin-bottom:12px}
+.zone-grid>div{padding:14px;background:white;border-radius:12px;font-size:14px}
+.zone-grid strong{color:var(--green)}
+.zone-grid>div>div{padding-top:7px;margin-top:7px;border-top:1px solid #dae6dc}
+.zone-grid small{display:inline-block;margin:0 0 0 4px}

@@ -5,7 +5,7 @@ import '@fontsource-variable/manrope'
 import './style.css'
 import Invitation from './Invitation.jsx'
 import {Share2,Pencil,Check} from 'lucide-react'
-import {currentTeams,partnerOf,partnerPlan,playerEditKey,applyPartners,tableKey} from './rules.mjs'
+import {currentTeams,partnerOf,partnerPlan,playerEditKey,applyPartners,tableKey,proposeZones} from './rules.mjs'
 import {types,categories,modes,format,today,standings,ladder,schedule,fixture,levels,levelLabel,levelSummary,minimumCapacity,capacityStep} from './rules.mjs'
 const date=(e,opt)=>new Date(e.date+'T12:00').toLocaleDateString('es-AR',opt)
 const price=e=>e.cost?'$'+e.cost.toLocaleString('es-AR')+' por persona':'Gratis'
@@ -219,7 +219,35 @@ function EditPlayer({e,player,send,back}){
  <button type="button" className="light" onClick={back}>Volver sin guardar</button>
  </form>
 }
+function ZonePlanner({teams,people,ladderMode,apply,cancel}){
+ const [limit,setLimit]=state('4')
+ const names=new Map(people.map((p,i)=>[p.id,p.name.trim()||'Fila '+(i+1)]))
+ let plan,error
+ try{plan=proposeZones(teams,people,Number(limit),ladderMode)}
+ catch(err){error=err.message}
+ return <section className="zone-plan">
+ <label>¿Cuántas parejas querés como máximo por zona?
+ <input type="number" inputMode="numeric" min="2" max="64" step={ladderMode?2:1} value={limit}
+ onChange={ev=>setLimit(ev.target.value)} onKeyDown={ev=>{if(ev.key==='Enter')ev.preventDefault()}}/></label>
+ <small>Se toma la categoría más alta de cada pareja. Si hace falta, se combinan niveles cercanos para que ninguna pareja quede sola. Quienes buscan compañero quedan pendientes.</small>
+ {error?<p role="alert">{error}</p>:<>
+ <h3>Propuesta · {teams.length} parejas</h3>
+ <div className="zone-grid">{plan.map(({zone,entries})=><div key={zone}>
+ <strong>Zona {zone} · {entries.length} parejas</strong>
+ {entries.map(({team,first,second})=><div key={team.id}>
+ {team.ids.map(id=>names.get(id)).join(' / ')} <small>{levelLabel(first)} · {levelLabel(second)}</small>
+ </div>)}
+ </div>)}</div>
+ <small>Al aplicar, se reemplazan las zonas de la tabla. Podés corregirlas antes de guardar.</small>
+ </>}
+ <div className="manage-tools">
+ <button type="button" className="light" onClick={cancel}>Cancelar propuesta</button>
+ <button type="button" disabled={!plan} onClick={()=>apply(plan)}>Aplicar propuesta</button>
+ </div></section>
+}
 function Batch({e,send,back,pendingZones,onSaved}){
+ const [planning,setPlanning]=state(false)
+ const [previous,setPrevious]=state(null)
  const [order,sortBy]=state('default')
  const [zones,setZones]=state(pendingZones)
  const zoneOf=t=>zones[t.id]??t.zone??''
@@ -299,6 +327,7 @@ function Batch({e,send,back,pendingZones,onSaved}){
  }
  async function save(ev){
   ev.preventDefault()
+  if(planning)return
   if(history.length&&e.matches.length&&!confirm('¿Cambiar las parejas para los partidos pendientes? Se conservan los resultados cargados.'))return
   const rows=groups.map(g=>g.ids.map(id=>people[byId.get(id)]))
   const allocation=setup?active.map(t=>[...t.ids.map(id=>byId.get(id)),zoneOf(t)]):undefined
@@ -312,6 +341,19 @@ function Batch({e,send,back,pendingZones,onSaved}){
  {e.status==='closed'&&<small>La inscripción pública seguirá cerrada.</small>}
  {e.status==='live'&&<small>Solo podés intercambiar parejas de la misma zona con partidos pendientes{e.rounds?' en esta ronda':''}. Se mantienen los resultados y puntos.</small>}
  {stale&&<p className="error">La lista cambió. Volvé a abrir la tabla antes de guardar.</p>}
+ {setup&&people.length>0&&!planning&&<div className="manage-tools">
+ <button type="button" onClick={()=>setPlanning(true)}>Armar zonas por categoría</button>
+ {previous&&<button className="light" type="button" onClick={()=>{setZones(previous.zones);sortBy(previous.order);setPrevious(null)}}>Restaurar zonas anteriores</button>}
+ </div>}
+ {planning&&<ZonePlanner teams={active} people={people} ladderMode={e.type===types[2]}
+ cancel={()=>setPlanning(false)} apply={plan=>{
+  const next={...zones}
+  for(const {zone,entries} of plan)for(const {team} of entries)next[team.id]=zone
+  setPrevious({zones,order})
+  setZones(next)
+  sortBy('zoneAsc')
+  setPlanning(false)
+ }}/>}
  {people.length>0&&<section className="zone-summary">
  <strong>Parejas por zona</strong>
  <div className="zone-counts">{[...counts].sort(([a],[b])=>compareZone(a,b)).map(([zone,n])=>
@@ -379,7 +421,7 @@ function Batch({e,send,back,pendingZones,onSaved}){
  {!e.required&&<button type="button" className="light" disabled={left<1} onClick={()=>add(1)}><Plus/>Agregar individual</button>}
  <button type="button" className="light" disabled={left<2} onClick={()=>add(2)}><Plus/>Agregar pareja</button>
  </div>}
- {dirty&&<button disabled={stale||left<0}>Guardar cambios</button>}
+ {dirty&&<button disabled={planning||stale||left<0}>Guardar cambios</button>}
  <button className="light" type="button" onClick={back}>Volver sin guardar</button>
  </form>
 }

@@ -223,9 +223,28 @@ await isolated(async (url,reset,root)=>{
     await p.waitForFunction(n=>document.querySelectorAll('input[name=player]').length===n,left-2)
    }
    await wait('Publicar partidos')
-   if(batch)await click('Tabla de inscriptos')
+   if(batch){
+    await click('Tabla de inscriptos')
+    await click('Armar zonas por categoría')
+    const limit=p.locator('.zone-plan input')
+    await limit.fill('2')
+    assert.equal(await p.locator('.zone-grid strong').count(),e.capacity/4)
+    await limit.fill('4')
+    assert.equal(await p.locator('.zone-grid strong').count(),groups.length)
+    await click('Aplicar propuesta')
+    await click('Restaurar zonas anteriores')
+    assert.equal(await p.locator('.team-zone input').first().inputValue(),'B')
+    await click('Armar zonas por categoría')
+    await click('Aplicar propuesta')
+    const zone=p.locator('.team-zone input').first()
+    await zone.fill('X')
+    assert.match(await p.locator('.zone-summary').innerText(),/Zona X · 1 pareja/)
+    await p.getByLabel('Ordenar por').selectOption('default')
+    const edited=p.locator('.team-zone input').filter({visible:true})
+    for(const input of await edited.all())if(await input.inputValue()==='X')await input.fill('A')
+   }
    let k=0
-   for(const [j,size] of groups.entries()){
+   if(!batch)for(const [j,size] of groups.entries()){
     for(let a=0;a<size;a++)await p.locator('input[aria-label^="Zona de"]').nth(k++).fill(String.fromCharCode(65+j))
    }
    if(batch){

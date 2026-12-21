@@ -55,6 +55,47 @@ export function minimumCapacity({type,category,people=[]}){
 export const levelLabel=n=>({4:'4ta',5:'5ta',6:'6ta',7:'7ma'})[n]
 export const levelSummary=e=>(e.levels??levels).length===4?'4ta a 7ma':e.levels.map(levelLabel).join(' · ')
 export const modes=['Todos contra todos','Por puntos']
+export function proposeZones(teams,people,limit,ladderMode=false){
+ check(Number.isInteger(limit)&&limit>=2&&limit<=64,'Elegí entre 2 y 64 parejas por zona.')
+ check(teams.length>=2,'Armá al menos dos parejas para generar zonas.')
+ check(!ladderMode||limit%2===0,'En Escalera elegí un máximo par por zona.')
+ check(!ladderMode||teams.length%2===0,'Escalera necesita un total par de parejas.')
+ const players=new Map(people.map(p=>[p.id,p]))
+ const ranked=teams.map(team=>{
+  const pair=team.ids.map(id=>players.get(id))
+  for(const p of pair)check(levels.includes(p.level),'Completá la categoría de '+(p.name||'cada jugador')+'.')
+  const [first,second]=pair.map(p=>p.level).sort((a,b)=>a-b)
+  return {team,first,second}
+ }).sort((a,b)=>a.first-b.first||a.second-b.second)
+ const count=Math.ceil(ranked.length/limit)
+ check(count*2<=ranked.length,'Con un máximo de 2 quedaría una pareja sola. Elegí al menos 3.')
+ // Keep categories together first, then balance sizes among equivalent partitions.
+ const memo=new Map()
+ function partition(start,left){
+  if(!left)return start===ranked.length?{cost:0,sizes:[]}:null
+  const key=start+'-'+left
+  if(memo.has(key))return memo.get(key)
+  let best=null
+  for(let n=2;n<=limit;n+=ladderMode?2:1){
+   const end=start+n,remaining=ranked.length-end
+   if(remaining<2*(left-1)||remaining>limit*(left-1))continue
+   const tail=partition(end,left-1)
+   if(!tail)continue
+   const split=end<ranked.length&&ranked[end-1].first===ranked[end].first
+   const cost=tail.cost+n*n+(split?ranked.length**2:0)
+   if(!best||cost<=best.cost)best={cost,sizes:[n,...tail.sizes]}
+  }
+  memo.set(key,best)
+  return best
+ }
+ let offset=0
+ return partition(0,count).sizes.map((n,i)=>{
+  const zone=(i>=26?'A':'')+String.fromCharCode(65+i%26)
+  const entries=ranked.slice(offset,offset+n)
+  offset+=n
+  return {zone,entries}
+ })
+}
 export function check(ok,msg='Datos inválidos'){if(!ok)throw new Error(msg)}
 export function score(e,sets){
  check(Array.isArray(sets)&&sets.length<=e.sets,'Revisá los sets')

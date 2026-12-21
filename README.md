@@ -18,6 +18,8 @@ En **Gestión → Gestionar → Editar torneo**, ambos perfiles pueden cambiar e
 
 Desde **Gestión → Gestionar → Tabla de inscriptos** podés editar datos y categorías, elegir un compañero en la columna **Pareja** y revisar las filas resaltadas antes de guardar. Si ambos jugadores ya tienen pareja, los compañeros anteriores quedan juntos. Podés deshacer el último cambio de pareja. Antes de publicar partidos también podés sumar varias altas individuales o en pareja en la misma tabla. Si la inscripción en pareja es obligatoria, solo se ofrecen parejas. La carga interna permite sumar gente después del cierre sin reabrir la inscripción web.
 
+En **Tabla de inscriptos → Armar zonas por categoría**, elegí un máximo de parejas por zona. Revisá los nombres y tocá **Aplicar propuesta**. Podés modificar las zonas manualmente o restaurar la distribución anterior antes de guardar. La propuesta usa la categoría más alta de cada pareja, agrupa niveles cercanos y evita zonas de una sola pareja. Escalera requiere cantidades pares. Los jugadores sin compañero siguen pendientes.
+
 El resumen de la tabla indica cuántas parejas hay en cada zona. Tocá un nombre en **Sin pareja** o **Sin zona** para ir a su fila. Al ordenar por zona, los pendientes quedan al final. Las parejas nuevas empiezan sin zona. Se puede guardar una organización parcial y completar las zonas antes de publicar los partidos.
 
 En la tabla cada pareja ocupa dos filas juntas. Podés ordenar de 4ta a 7ma o al revés según la categoría más alta de la pareja y, en caso de empate, la del compañero. El orden es solo visual. Escribí la zona una vez por pareja y elegí **Guardar cambios**. Las zonas se conservan al cerrar inscripciones y se bloquean al publicar los partidos.

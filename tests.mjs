@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {change,view,demo} from './events.mjs'
 import {types,modes,score,schedule,fixture,ladder,standings} from './rules.mjs'
-import {currentTeams,partnerOf,playerEditKey,tableKey} from './rules.mjs'
+import {currentTeams,partnerOf,playerEditKey,tableKey,proposeZones} from './rules.mjs'
 const settings={action:'create',title:'Copa',type:types[2],category:'Mixto',date:'2099-01-01',time:'19:00',sets:1,games:4,mini:true,capacity:8,courts:1,cost:0,conditions:'',prize:''}
 const people=demo()[0].people.slice(0,8).map((p,i)=>({...p,level:4+i%4}))
 test('Editar un inscripto mantiene el ID, controla permisos, duplicados y parejas mixtas',()=>{
@@ -318,4 +318,29 @@ test('Las parejas nuevas y las zonas borradas quedan pendientes hasta asignarlas
  assert.deepEqual(e.teams.map(t=>t.zone),['A',''])
  change(db,'organizador',{id,action:'close'})
  assert.throws(()=>change(db,'organizador',{id,action:'start',mode:modes[0],rounds:2,zones:Object.fromEntries(e.teams.map(t=>[t.id,t.zone]))}),/Falta una zona/)
+})
+
+test('Zonas por categoría conservan parejas, agrupan niveles y evitan zonas de una pareja',()=>{
+ const players=Array.from({length:128},(_,id)=>({id,level:5,name:'Jugador '+id}))
+ const teams=Array.from({length:64},(_,id)=>({id,ids:[id*2,id*2+1]}))
+ const plan=(n,size,esc=false)=>proposeZones(teams.slice(0,n),players,size,esc)
+ assert.deepEqual(plan(9,4).map(g=>g.entries.length),[3,3,3])
+ for(let n=2;n<=64;n++)for(const size of [2,3,4,5,6,8,16,64])for(const esc of [true,false]){
+  if(esc&&(n%2||size%2)||size===2&&n%2){
+   assert.throws(()=>plan(n,size,esc))
+   continue
+  }
+  const zones=plan(n,size,esc)
+  assert.equal(zones.length,Math.ceil(n/size))
+  assert.equal(new Set(zones.map(z=>z.zone)).size,zones.length)
+  assert.ok(zones.every(z=>z.entries.length>=2&&z.entries.length<=size&&(!esc||z.entries.length%2===0)))
+  assert.deepEqual(zones.flatMap(z=>z.entries.map(x=>x.team)),teams.slice(0,n))
+ }
+ players[4].level=4
+ players[5].level=7
+ players[8].level=4
+ assert.deepEqual(plan(6,4).map(g=>g.entries.map(x=>x.team.id)),[[4,2],[0,1,3,5]])
+ players[4].level=undefined
+ assert.throws(()=>plan(6,4),/categoría/)
+ for(const size of [0,1,3.5,65])assert.throws(()=>plan(6,size))
 })
