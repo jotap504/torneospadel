@@ -1,5 +1,5 @@
 import {randomUUID as uid} from 'node:crypto'
-import {categories,types,modes,check,fixture,score,today,ladder,levels,schedule,minimumCapacity,partnerPlan,playerEditKey} from './rules.mjs'
+import {categories,types,modes,check,fixture,score,today,ladder,levels,schedule,minimumCapacity,partnerPlan,playerEditKey,applyPartners,tableKey} from './rules.mjs'
 function validateBooking({date,time,capacity,cost},previous){
  if(!previous.date||date!==previous.date||time!==previous.time){
   check(typeof date==='string'&&typeof time==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&date>=today()&&/^([01]\d|2[0-3]):[0-5]\d$/.test(time)&&Date.parse(date+'T'+time+':00-03:00')>Date.now(),'Elegí fecha y hora futuras')
@@ -26,6 +26,18 @@ function playerDetails(e,p,id){
  if(e.category==='Mixto')check(others.filter(x=>x.gender===gender).length<e.capacity/2,'No quedan lugares para '+gender.toLowerCase()+' en mixto')
  check((e.levels??levels).includes(p.level),'Elegí una categoría habilitada para cada jugador')
  return {id:id??uid(),name,phone,uf,gender,level:p.level}
+}
+function updatePartners(e,changes,edited){
+  const affected=new Set(changes.map(c=>c.team))
+  const newTeams=applyPartners(e,changes,uid)
+  check(newTeams.every(t=>compatible(e,t.ids.map(id=>id===edited?.id?edited:e.people.find(p=>p.id===id)))),'En mixto cada pareja debe tener un hombre y una mujer.')
+  for(const m of e.matches){
+   if(!m.ids.some(id=>affected.has(id)))continue
+   if(m.sets){
+    m.playedBy??=m.ids.map(id=>e.teams.find(t=>t.id===id).ids.slice())
+   }else m.revision=(m.revision??0)+1
+  }
+  e.teams=newTeams
 }
 export function change(db,role,b){
  const admin=role==='admin'
@@ -70,6 +82,29 @@ export function change(db,role,b){
   check(ids.length===2&&ids[0]!==ids[1]&&ids.every(free)&&compatible(e,ids.map(person)),'Elegí dos participantes disponibles y compatibles')
   e.teams.push({id:uid(),ids,zone:'A'})
  }
+ if(b.action==='saveTable'){
+  check((admin||role==='organizador')&&e.status!=='cancelled','No se puede editar esta lista.')
+  check(b.key===tableKey(e),'La lista cambió. Volvé a abrir la tabla.')
+  check(Array.isArray(b.edits)&&Array.isArray(b.swaps)&&Array.isArray(b.groups),'Revisá la tabla.')
+  const draft={...e,people:[...e.people],matches:e.matches.map(m=>({...m}))}
+  const edits=new Map(b.edits)
+  for(const [i,detail] of edits){
+   check(Number.isInteger(i)&&e.people[i],'Revisá el jugador.')
+   draft.people[i]={...e.people[i],name:detail.name,uf:detail.uf,phone:detail.phone,gender:detail.gender,level:detail.level}
+  }
+  for(const [i] of edits){
+   try{draft.people[i]=playerDetails(draft,draft.people[i],e.people[i].id)}
+   catch(err){throw Error('Fila '+(i+1)+' · '+err.message)}
+  }
+  if(b.groups.length)change([draft],role,{id:e.id,action:'staffRegister',version:e.version??0,groups:b.groups})
+  for(const [a,next] of b.swaps){
+   check(Number.isInteger(a)&&draft.people[a]&&(next===-1||Number.isInteger(next)&&draft.people[next]),'Revisá la pareja.')
+   updatePartners(draft,partnerPlan(draft,draft.people[a].id,draft.people[next]?.id??''))
+  }
+  if(!b.swaps.length)updatePartners(draft,[])
+  Object.assign(e,{people:draft.people,teams:draft.teams,matches:draft.matches,playerRevision:(e.playerRevision??0)+1})
+  return
+ }
  if(b.action==='staffRegister'){
   check(admin||role==='organizador','Iniciá sesión para cargar inscripciones.')
   check(['open','closed'].includes(e.status),'Solo podés agregar inscriptos antes de publicar los partidos.')
@@ -113,21 +148,8 @@ export function change(db,role,b){
   check(original&&b.editKey===playerEditKey(e),'La lista cambió. Volvé a abrir el inscripto.')
   const edited=playerDetails(e,b.details,original.id)
   const changes=partnerPlan(e,original.id,b.partner)
-  const affected=new Set(changes.map(c=>c.team))
-  const newTeams=e.teams.map(t=>{
-   const change=changes.find(c=>c.team===t.id)
-   return change?{...t,ids:change.ids}:t
-  }).filter(t=>t.ids.length)
-  for(const c of changes)if(!c.team)newTeams.push({id:uid(),ids:c.ids,zone:'A'})
-  check(newTeams.every(t=>compatible(e,t.ids.map(id=>id===edited.id?edited:person(id)))),'En mixto cada pareja debe tener un hombre y una mujer.')
-  for(const m of e.matches){
-   if(!m.ids.some(id=>affected.has(id)))continue
-   if(m.sets){
-    m.playedBy??=m.ids.map(id=>e.teams.find(t=>t.id===id).ids.slice())
-   }else m.revision=(m.revision??0)+1
-  }
+  updatePartners(e,changes,edited)
   Object.assign(original,edited)
-  e.teams=newTeams
   e.playerRevision=(e.playerRevision??0)+1
   return
  }

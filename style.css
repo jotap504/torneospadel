@@ -106,17 +106,27 @@ h1{font-size:34px;max-width:54%;margin:10px 0}.hero p{font-size:13px;max-width:6
 article{grid-template-columns:54px 1fr 136px;padding:15px;gap:15px 12px}.date{grid-row:1;font-size:11px;padding:10px 5px}.date strong{font-size:24px}.info{grid-column:2/4}.title{gap:6px}h3{font-size:17px}.tag{font-size:11px;padding:3px 7px}.meta{margin-top:6px;gap:4px 10px;font-size:12px}.meta span:last-child{padding-left:7px}.capacity{grid-column:1/3;font-size:13px;width:90%}article button{grid-row:2;padding:0 10px}
 dialog{padding:20px}dialog section{padding:12px}.grid{gap:8px}dialog label{font-size:13px}
 }
-dialog:has(.batch){width:min(990px,96%)}
+dialog:has(.batch){width:min(1260px,96%)}
 .batch .manage-tools{margin-top:18px}
 .batch label,.batch input,.batch select{margin:0}
 .batch label span{display:none}
 .batch th,.batch td{text-align:left}
-.batch tbody:nth-of-type(odd){background:#f2f7f3}
-.batch th:first-child{width:108px}
+.batch table{table-layout:fixed}
+.batch tbody tr:nth-child(odd){background:#f2f7f3}
+.batch tbody tr.modified{background:#fff5ce}
+.batch td.partner,.batch th:nth-last-child(2){width:24%}
+.batch th:last-child{width:42px}
+.batch th:nth-child(3){width:9%}
+.batch th:nth-child(4){width:16%}
+.batch th:nth-last-child(3),.batch th:nth-last-child(4):nth-child(5){width:112px}
+.batch small{display:block}
+.batch select{padding-right:4px}
+.batch th:first-child{width:46px}
 .batch td:nth-child(3){width:11%}
 .batch td:nth-child(4){width:21%}
 .batch td:has(select){width:125px}
-@media(max-width:900px){
+@media(max-width:1030px){
+.batch td.partner{grid-column:1/-1}
 .batch thead{display:none}
 .batch table,.batch tbody{display:block}
 .batch tr{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px;border-bottom:1px solid var(--line)}

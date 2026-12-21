@@ -99,7 +99,7 @@ await isolated(async (url,reset,root)=>{
     assert.equal(await p.locator('[name=showRoster]').count(),0)
     await field('conditions','Carga por tabla')
     await click('Guardar cambios')
-    await click('Cargar inscripciones')
+    await click('Tabla de inscriptos')
     assert.equal((await state()).conditions,'Carga por tabla')
     for(let i=0;i<4;i++)await click('Agregar individual')
     await click('Agregar pareja')
@@ -109,7 +109,7 @@ await isolated(async (url,reset,root)=>{
      for(const k of ['level','gender'])await row.locator('[name$="-'+k+'"]').selectOption(String(a[k]))
     }
     assert.ok(await p.locator('dialog').evaluate(d=>d.scrollWidth<=d.clientWidth+1))
-    await click('Guardar inscripciones (6 jugadores)')
+    await click('Guardar cambios')
     await wait('Inscriptos (6)')
     await click('Cerrar')
     await click('Salir · organizador')
@@ -169,7 +169,29 @@ await isolated(async (url,reset,root)=>{
    assert.equal(await button('Editar torneo').count(),1)
    await click('Cerrar inscripción y armar zonas')
    await wait('Reabrir inscripción')
-   for(let left=singles;left;left-=2){
+   if(batch){
+    await click('Tabla de inscriptos')
+    const rows=p.locator('.batch tbody tr')
+    assert.equal(await rows.count(),e.capacity)
+    const partner=i=>rows.nth(i).getByLabel('Pareja',{exact:true})
+    const people=(await (await p.request.get(url+'/api/club')).json()).events[0].people
+    await rows.first().locator('[name$="-uf"]').fill('977')
+    await rows.first().locator('[name$="-level"]').selectOption('7')
+    await partner(0).selectOption(people[1].id)
+    assert.equal(await partner(1).inputValue(),people[0].id)
+    await partner(0).selectOption(people[5].id)
+    assert.equal(await partner(1).inputValue(),people[4].id)
+    await click('Deshacer último cambio de pareja')
+    assert.equal(await partner(1).inputValue(),people[0].id)
+    await partner(0).selectOption(people[5].id)
+    await click('Guardar cambios')
+    await wait('Reabrir inscripción')
+    const updated=(await (await p.request.get(url+'/api/club')).json()).events[0]
+    assert.equal(updated.people[0].level,7)
+    assert.equal(updated.people[0].uf,'977')
+    assert.ok(updated.teams.some(t=>t.ids.includes(people[1].id)&&t.ids.includes(people[4].id)))
+   }
+   for(let left=singles-(batch?2:0);left;left-=2){
     const boxes=p.locator('input[name=player]')
     await boxes.nth(0).check()
     await boxes.nth(1).check()

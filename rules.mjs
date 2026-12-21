@@ -14,6 +14,15 @@ export function partnerOf(teams,id){
 export function playerEditKey(e){
  return JSON.stringify([e.status,e.playerRevision??0,e.matches.at(-1)?.r,currentTeams(e).map(t=>[t.id,...t.ids])])
 }
+export function tableKey(e){
+ return JSON.stringify([e.version??0,playerEditKey(e),e.people.map(p=>p.id)])
+}
+export function applyPartners(e,changes,newId){
+ const byTeam=new Map(changes.map(c=>[c.team,c.ids]))
+ const teams=e.teams.map(t=>byTeam.has(t.id)?{...t,ids:byTeam.get(t.id)}:t).filter(t=>t.ids.length)
+ for(const c of changes)if(!c.team)teams.push({id:newId(),ids:c.ids,zone:'A'})
+ return teams
+}
 export function partnerPlan(e,id,next){
  const teams=currentTeams(e)
  const first=teams.find(t=>t.ids.includes(id))

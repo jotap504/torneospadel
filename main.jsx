@@ -5,7 +5,7 @@ import '@fontsource-variable/manrope'
 import './style.css'
 import Invitation from './Invitation.jsx'
 import {Share2,Pencil,Check} from 'lucide-react'
-import {currentTeams,partnerOf,partnerPlan,playerEditKey} from './rules.mjs'
+import {currentTeams,partnerOf,partnerPlan,playerEditKey,applyPartners,tableKey} from './rules.mjs'
 import {types,categories,modes,format,today,standings,ladder,schedule,fixture,levels,levelLabel,levelSummary,minimumCapacity,capacityStep} from './rules.mjs'
 const date=(e,opt)=>new Date(e.date+'T12:00').toLocaleDateString('es-AR',opt)
 const price=e=>e.cost?'$'+e.cost.toLocaleString('es-AR')+' por persona':'Gratis'
@@ -220,56 +220,107 @@ function EditPlayer({e,player,send,back}){
  </form>
 }
 function Batch({e,send,back}){
+ const [base]=state(e)
+ const [people,setPeople]=state(base.people)
  const [groups,setGroups]=state([])
- const [version]=state(e.version??0)
+ const [history,setHistory]=state([])
  const serial=useRef(0)
- const total=groups.reduce((n,g)=>n+g.size,0)
- const left=e.capacity-e.count-total
+ const heading=useRef()
+ useEffect(()=>{heading.current?.scrollIntoView()},[])
+ const setup=['open','closed'].includes(e.status)
  const mixed=e.category==='Mixto'
+ const left=e.capacity-people.length
+ const original=currentTeams(base)
+ const key=tableKey(base)
+ const stale=tableKey(e)!==key
+ const changes=people.slice(0,base.count).flatMap((p,i)=>p===base.people[i]?[]:[[i,p]])
+ const dirty=!!(changes.length||groups.length||history.length)
+ function field(i,k,v){
+  setPeople(people.map((p,j)=>i===j?{...p,[k]:v}:p))
+ }
  function add(size){
   const id=++serial.current
-  setGroups([...groups,{id,size}])
+  const players=Array.from({length:size},(_,i)=>({id:'new-'+id+'-'+i,name:'',uf:'',phone:'',gender:e.category==='Damas'||mixed&&i?'Mujer':'Hombre',level:''}))
+  const ids=players.map(p=>p.id)
+  setGroups([...groups,{id,ids}])
+  setPeople([...people,...players])
+ }
+ const initial=[...original,...groups.filter(g=>g.ids.length===2).map(g=>({...g,zone:'A'}))]
+ const active=history.reduce((teams,[i,j],step)=>{
+  const plan=partnerPlan({...base,people,teams},people[i].id,people[j]?.id??'')
+  return applyPartners({teams},plan,()=>'team-'+step)
+ },initial)
+ const assignments=new Map(active.flatMap(t=>t.ids.map(id=>[id,t])))
+ const pending=new Set(e.matches.filter(m=>!m.sets).flatMap(m=>m.ids))
+ const byId=new Map(people.map((p,i)=>[p.id,i]))
+ const partner=id=>assignments.get(id)?.ids.find(x=>x!==id)??''
+ const label=id=>{
+  const i=byId.get(id),p=people[i]
+  return p?(p.name||'Fila '+(i+1))+(p.uf?' · UF '+p.uf:''):'Sin pareja'
+ }
+ function swap(i,next){
+  setHistory([...history,[i,byId.get(next)??-1]])
+ }
+ function remove(group){
+  if(history.length&&!confirm('Al quitar esta inscripción se desharán los cambios de pareja sin guardar. ¿Continuar?'))return
+  setHistory([])
+  setGroups(groups.filter(g=>g!==group))
+  setPeople(people.filter(p=>!group.ids.includes(p.id)))
  }
  async function save(ev){
   ev.preventDefault()
-  const data=values(ev.currentTarget)
-  const rows=groups.map(({id,size})=>Array.from({length:size},(_,i)=>{
-   const get=key=>data[id+'-'+i+'-'+key]
-   return {name:get('name'),uf:get('uf'),phone:get('phone'),level:Number(get('level')),
-    gender:mixed?get('gender'):e.category==='Damas'?'Mujer':'Hombre'}
-  }))
-  if(await send({action:'staffRegister',version,groups:rows}))back()
+  if(history.length&&e.matches.length&&!confirm('¿Cambiar las parejas para los partidos pendientes? Se conservan los resultados cargados.'))return
+  const rows=groups.map(g=>g.ids.map(id=>people[byId.get(id)]))
+  if(await send({action:'saveTable',key,edits:changes,groups:rows,swaps:history}))back()
  }
  return <form className="batch" onSubmit={save}>
- <h2>Cargar inscripciones</h2>
+ <h2 ref={heading}>Tabla de inscriptos</h2>
  <strong>{e.title} · {e.category}</strong>
- <p>{e.count} de {e.capacity} inscriptos · {left} lugares libres después de esta carga</p>
- {e.required&&<p>Este torneo exige inscripción en pareja.</p>}
- {e.status==='closed'&&<p>La inscripción pública seguirá cerrada.</p>}
- {groups.length>0&&<table>
- <thead><tr>{['Inscripción','Nombre y apellido','UF','Celular',...(mixed?['Género']:[]),'Categoría',''].map(h=><th key={h}>{h}</th>)}</tr></thead>
- {groups.map(({id,size},index)=><tbody key={id}>
- {Array.from({length:size},(_,i)=>{
-  const key=id+'-'+i+'-'
-  return <tr key={key}>
-  <th scope="row">{size===1?'Individual':'Pareja'} {index+1}{size===2?(i?' B':' A'):''}</th>
+ <p>{base.count} inscriptos · {people.length-base.count} nuevos · {left} lugares libres</p>
+ {setup&&e.required&&<small>Este torneo exige inscripción en pareja.</small>}
+ {e.status==='closed'&&<small>La inscripción pública seguirá cerrada.</small>}
+ {e.status==='live'&&<small>Solo podés intercambiar parejas de la misma zona con partidos pendientes{e.rounds?' en esta ronda':''}. Se mantienen los resultados y puntos.</small>}
+ {stale&&<p className="error">La lista cambió. Volvé a abrir la tabla antes de guardar.</p>}
+ {people.length>0&&<table>
+ <thead><tr>{['N.º','Nombre y apellido','UF','Celular',...(mixed?['Género']:[]),'Categoría','Pareja',''].map(h=><th key={h}>{h}</th>)}</tr></thead>
+ <tbody>{people.map((p,i)=>{
+  const current=partner(p.id)
+  const group=groups.find(g=>g.ids[0]===p.id)
+  const changed=partnerOf(initial,p.id)!==current
+  const was=partnerOf(initial,p.id)
+  const options=people.filter(q=>{
+   if(q.id===current)return true
+   if(q===p||mixed&&q.gender===p.gender)return false
+   const a=assignments.get(p.id),b=assignments.get(q.id)
+   if(!setup&&(e.status!=='live'||!a||!b||a.zone!==b.zone||!pending.has(a.id)||!pending.has(b.id)))return false
+   if(e.required&&!a&&b)return false
+   return !mixed||!a||!b||people[byId.get(current)].gender!==people[byId.get(partner(q.id))].gender
+  })
+  const single=!current||setup&&!e.required
+  const props=k=>({name:i+'-'+k,value:p[k]??'',onChange:ev=>field(i,k,k==='level'?Number(ev.target.value):ev.target.value)})
+  return <tr key={p.id} className={changed||p!==base.people[i]?'modified':''}>
+  <th scope="row">{i+1}{i>=base.count&&<small>Alta</small>}</th>
   {['Nombre y apellido','UF','Celular'].map((label,j)=><td key={label}><label><span>{label}</span>
-   <input aria-label={label} name={key+['name','uf','phone'][j]} required minLength={j===0?3:1} maxLength={[60,15,28][j]} type={j===2?'tel':'text'}/>
+   <input aria-label={label} {...props(['name','uf','phone'][j])} required minLength={j===0?3:1} maxLength={[60,15,28][j]} type={j===2?'tel':'text'}/>
   </label></td>)}
-  {mixed&&<td><label><span>Género</span><select aria-label="Género" name={key+'gender'} defaultValue={i?'Mujer':'Hombre'}><option>Hombre</option><option>Mujer</option></select></label></td>}
-  <td><label><span>Categoría</span><select required aria-label="Categoría" name={key+'level'} defaultValue="">
+  {mixed&&<td><label><span>Género</span><select aria-label="Género" {...props('gender')}><option>Hombre</option><option>Mujer</option></select></label></td>}
+  <td><label><span>Categoría</span><select required={p!==base.people[i]} aria-label="Categoría" {...props('level')}>
    <option value="" disabled>Elegir</option>{e.levels.map(n=><option value={n} key={n}>{levelLabel(n)}</option>)}
   </select></label></td>
-  <td>{!i&&<button className="link" type="button" aria-label={'Quitar inscripción '+(index+1)} onClick={()=>setGroups(groups.filter(g=>g.id!==id))}><Trash2/></button>}</td>
+  <td className="partner"><label><span>Pareja</span><select aria-label="Pareja" value={current} disabled={options.length+Number(single)<2} onChange={ev=>swap(i,ev.target.value)}>
+   {single&&<option value="">Sin pareja</option>}
+   {options.map(q=><option key={q.id} value={q.id}>{label(q.id)}</option>)}
+  </select></label>{changed&&<small>Antes · {label(was)}</small>}</td>
+  <td>{group&&<button className="link" type="button" aria-label={'Quitar inscripción '+(i+1)} onClick={()=>remove(group)}><Trash2/></button>}</td>
   </tr>
- })}
- </tbody>)}
+ })}</tbody>
  </table>}
- <div className="manage-tools">
+ {history.length>0&&<button className="light" type="button" onClick={()=>setHistory(history.slice(0,-1))}>Deshacer último cambio de pareja</button>}
+ {setup&&<div className="manage-tools">
  {!e.required&&<button type="button" className="light" disabled={left<1} onClick={()=>add(1)}><Plus/>Agregar individual</button>}
  <button type="button" className="light" disabled={left<2} onClick={()=>add(2)}><Plus/>Agregar pareja</button>
- </div>
- {total>0&&<button disabled={left<0}>Guardar inscripciones ({total} jugadores)</button>}
+ </div>}
+ {dirty&&<button disabled={stale||left<0}>Guardar cambios</button>}
  <button className="light" type="button" onClick={back}>Volver sin guardar</button>
  </form>
 }
@@ -302,7 +353,7 @@ function Manage({e,send,admin,invite,edit,clearError}){
  if(editing)return <EditPlayer e={e} player={editing} send={send} back={back}/>
  return <><div className="manage-tools">
  {e.status!=='cancelled'&&<button onClick={edit}><Pencil/>Editar torneo</button>}
- {setup&&<button disabled={e.count>=e.capacity} onClick={()=>setEditing("batch")}><Plus/>Cargar inscripciones</button>}
+ {e.status!=="cancelled"&&<button onClick={()=>{clearError();setEditing("batch")}}><Users/>Tabla de inscriptos</button>}
  <button className="light" onClick={()=>list.current.scrollIntoView()}><Users/>Inscriptos ({e.count})</button>
  </div>
  {e.matches.length?<Board e={e} send={send}/>:<Details e={e}/>}

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {change,view,demo} from './events.mjs'
 import {types,modes,score,schedule,fixture,ladder,standings} from './rules.mjs'
-import {currentTeams,partnerOf,playerEditKey} from './rules.mjs'
+import {currentTeams,partnerOf,playerEditKey,tableKey} from './rules.mjs'
 const settings={action:'create',title:'Copa',type:types[2],category:'Mixto',date:'2099-01-01',time:'19:00',sets:1,games:4,mini:true,capacity:8,courts:1,cost:0,conditions:'',prize:''}
 const people=demo()[0].people.slice(0,8).map((p,i)=>({...p,level:4+i%4}))
 test('Editar un inscripto mantiene el ID, controla permisos, duplicados y parejas mixtas',()=>{
@@ -253,4 +253,34 @@ test('Tabla de inscripciones del staff antes de publicar, con guardado completo 
  const required=[]
  change(required,'admin',{...settings,required:true})
  assert.throws(()=>change(required,'organizador',{action:'staffRegister',id:required[0].id,version:0,groups:[[people[0]]]}))
+})
+
+test('Tabla conjunta conserva identidades, valida la carga completa y bloquea cambios desactualizados',()=>{
+ const db=[]
+ change(db,'admin',settings)
+ const e=db[0],id=e.id
+ change(db,'organizador',{id,action:'staffRegister',version:0,groups:[[people[0]], [people[1]],people.slice(2,4)]})
+ const ids=e.people.map(p=>p.id)
+ const body={action:'saveTable',id,key:tableKey(view(db,'organizador')[0]),edits:[[0,{...people[0],level:6}]],groups:[[people[4]]],swaps:[[0,1],[0,3],[4,3]]}
+ const initial=structuredClone(e)
+ assert.throws(()=>change(db,'',body))
+ assert.throws(()=>change(db,'organizador',{...body,swaps:[[0,1],[0,2]]}))
+ assert.deepEqual(e,initial)
+ change(db,'organizador',body)
+ assert.deepEqual(e.people.slice(0,4).map(p=>p.id),ids)
+ assert.equal(e.people[0].level,6)
+ assert.equal(partnerOf(e.teams,ids[1]),ids[2])
+ assert.equal(partnerOf(e.teams,ids[3]),e.people[4].id)
+ assert.equal(partnerOf(e.teams,ids[0]),'')
+ assert.throws(()=>change(db,'admin',body),/lista cambió/)
+})
+test('Tabla en juego conserva marcadores y jugadores de partidos ya disputados',()=>{
+ const db=demo(),e=db[3]
+ const prior=view(db,'')[3],names=prior.matches[0].ids.map(id=>prior.teams.find(t=>t.id===id).name)
+ const body={id:e.id,action:'saveTable',key:tableKey(e),edits:[[0,{...e.people[0],level:5}]],groups:[],swaps:[[0,3]]}
+ assert.throws(()=>change(db,'admin',{...body,groups:[[people[2]]]}))
+ change(db,'organizador',body)
+ assert.deepEqual(view(db,'')[3].matches[0].playedNames,names)
+ assert.deepEqual(e.matches[0].sets,[[4,1]])
+ assert.equal(partnerOf(e.teams,e.people[0].id),e.people[3].id)
 })

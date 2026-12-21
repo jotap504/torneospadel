@@ -61,7 +61,7 @@ export default async function handler(req,res){
   if(req.method!=='GET'){
    check(req.method==='POST'&&req.headers['content-type']==='application/json'&&req.headers['x-club']==='1')
    b=req.body
-   if(!b){let raw='';req.setEncoding('utf8');for await(const chunk of req){raw+=chunk;check(raw.length<30000)}b=JSON.parse(raw)}
+   if(!b){let raw='';req.setEncoding('utf8');for await(const chunk of req){raw+=chunk;check(raw.length<100000)}b=JSON.parse(raw)}
    if(['login','logout'].includes(b.action)){
     role=''
     if(b.action==='login'){
