@@ -22,7 +22,7 @@ function Modal({close,children,error,busy}){
  return <dialog ref={ref} onCancel={close}><button className="x" aria-label="Cerrar" onClick={close}><X/></button>{children}
  {error&&<div className="error" role="alert">{error}</div>}{busy&&<p>Guardando…</p>}</dialog>
 }
-function Admission({selected,setSelected,visible=false}){
+function Admission({selected,setSelected,visible=false,privacy=true}){
  const all=selected.length===levels.length
  function toggle(n){
   if(!n)return setSelected(levels)
@@ -39,10 +39,10 @@ function Admission({selected,setSelected,visible=false}){
  })}</div>
  <small>{all?'Todas habilitadas. Tocá una para elegir niveles específicos.':selected.length?'Podés seleccionar más de una categoría.':'Elegí al menos una categoría.'}</small>
  </fieldset>
- <label><input name="showRoster" type="checkbox" defaultChecked={visible}/>Mostrar «Ver inscriptos» al público</label>
- <small>Solo se publican nombres, parejas y jugadores sin pareja.</small></>
+ {privacy&&<><label><input name="showRoster" type="checkbox" defaultChecked={visible}/>Mostrar «Ver inscriptos» al público</label>
+ <small>Solo se publican nombres, parejas y jugadores sin pareja.</small></>}</>
 }
-function Edit({e,send,back}){
+function Edit({e,send,back,admin}){
  const [selected,setSelected]=state(e.levels)
  const [version]=state(e.version??0)
  const minimum=minimumCapacity(e)
@@ -53,7 +53,7 @@ function Edit({e,send,back}){
   b.cost=Number(b.cost)
   const courts=Number(b.courts)
   if(courts!==e.courts&&e.matches.length&&!confirm('Se redistribuirán los partidos pendientes. Los que ya tienen resultado conservarán su turno y cancha. ¿Guardar?'))return
-  if(await send({action:'edit',version,...b,courts,levels:selected,showRoster:!!b.showRoster}))back()
+  if(await send({action:'edit',version,...b,courts,levels:selected,showRoster:admin?!!b.showRoster:!!e.showRoster}))back()
  }}>
  <h2>Editar torneo</h2>
  <Field name="title" label="Nombre del evento" maxLength={65} defaultValue={e.title}/>
@@ -69,7 +69,7 @@ function Edit({e,send,back}){
  {e.status==='closed'&&<p>Si ampliás el cupo, usá «Reabrir inscripción» para recibir nuevas altas.</p>}
  <label>Descripción y condiciones<textarea name="conditions" rows="4" maxLength={600} defaultValue={e.conditions}/></label>
  <Field name="prize" label="Premio o beneficio (opcional)" maxLength={200} required={false} defaultValue={e.prize}/>
- <Admission selected={selected} setSelected={setSelected} visible={e.showRoster}/>
+ <Admission selected={selected} setSelected={setSelected} visible={e.showRoster} privacy={admin}/>
  <button disabled={!selected.length}>Guardar cambios</button>
  <button type="button" className="light" onClick={back}>Volver sin guardar</button></form>
 }
@@ -219,6 +219,60 @@ function EditPlayer({e,player,send,back}){
  <button type="button" className="light" onClick={back}>Volver sin guardar</button>
  </form>
 }
+function Batch({e,send,back}){
+ const [groups,setGroups]=state([])
+ const [version]=state(e.version??0)
+ const serial=useRef(0)
+ const total=groups.reduce((n,g)=>n+g.size,0)
+ const left=e.capacity-e.count-total
+ const mixed=e.category==='Mixto'
+ function add(size){
+  const id=++serial.current
+  setGroups([...groups,{id,size}])
+ }
+ async function save(ev){
+  ev.preventDefault()
+  const data=values(ev.currentTarget)
+  const rows=groups.map(({id,size})=>Array.from({length:size},(_,i)=>{
+   const get=key=>data[id+'-'+i+'-'+key]
+   return {name:get('name'),uf:get('uf'),phone:get('phone'),level:Number(get('level')),
+    gender:mixed?get('gender'):e.category==='Damas'?'Mujer':'Hombre'}
+  }))
+  if(await send({action:'staffRegister',version,groups:rows}))back()
+ }
+ return <form className="batch" onSubmit={save}>
+ <h2>Cargar inscripciones</h2>
+ <strong>{e.title} · {e.category}</strong>
+ <p>{e.count} de {e.capacity} inscriptos · {left} lugares libres después de esta carga</p>
+ {e.required&&<p>Este torneo exige inscripción en pareja.</p>}
+ {e.status==='closed'&&<p>La inscripción pública seguirá cerrada.</p>}
+ {groups.length>0&&<table>
+ <thead><tr>{['Inscripción','Nombre y apellido','UF','Celular',...(mixed?['Género']:[]),'Categoría',''].map(h=><th key={h}>{h}</th>)}</tr></thead>
+ {groups.map(({id,size},index)=><tbody key={id}>
+ {Array.from({length:size},(_,i)=>{
+  const key=id+'-'+i+'-'
+  return <tr key={key}>
+  <th scope="row">{size===1?'Individual':'Pareja'} {index+1}{size===2?(i?' B':' A'):''}</th>
+  {['Nombre y apellido','UF','Celular'].map((label,j)=><td key={label}><label><span>{label}</span>
+   <input aria-label={label} name={key+['name','uf','phone'][j]} required minLength={j===0?3:1} maxLength={[60,15,28][j]} type={j===2?'tel':'text'}/>
+  </label></td>)}
+  {mixed&&<td><label><span>Género</span><select aria-label="Género" name={key+'gender'} defaultValue={i?'Mujer':'Hombre'}><option>Hombre</option><option>Mujer</option></select></label></td>}
+  <td><label><span>Categoría</span><select required aria-label="Categoría" name={key+'level'} defaultValue="">
+   <option value="" disabled>Elegir</option>{e.levels.map(n=><option value={n} key={n}>{levelLabel(n)}</option>)}
+  </select></label></td>
+  <td>{!i&&<button className="link" type="button" aria-label={'Quitar inscripción '+(index+1)} onClick={()=>setGroups(groups.filter(g=>g.id!==id))}><Trash2/></button>}</td>
+  </tr>
+ })}
+ </tbody>)}
+ </table>}
+ <div className="manage-tools">
+ {!e.required&&<button type="button" className="light" disabled={left<1} onClick={()=>add(1)}><Plus/>Agregar individual</button>}
+ <button type="button" className="light" disabled={left<2} onClick={()=>add(2)}><Plus/>Agregar pareja</button>
+ </div>
+ {total>0&&<button disabled={left<0}>Guardar inscripciones ({total} jugadores)</button>}
+ <button className="light" type="button" onClick={back}>Volver sin guardar</button>
+ </form>
+}
 function Manage({e,send,admin,invite,edit,clearError}){
  const [editing,setEditing]=state(null)
  const list=useRef(),returning=useRef(false)
@@ -244,9 +298,11 @@ function Manage({e,send,admin,invite,edit,clearError}){
  if(slots)estimate=slots+' turnos · aprox. '+slots*(e.sets===3?90:e.mini?20:e.games===4?25:e.games===5?30:40)+' min con cambios de cancha'
  }catch(err){estimate=err.message}
  const setup=['open','closed'].includes(e.status)
+ if(editing==="batch")return <Batch e={e} send={send} back={back}/>
  if(editing)return <EditPlayer e={e} player={editing} send={send} back={back}/>
  return <><div className="manage-tools">
- {admin&&e.status!=='cancelled'&&<button onClick={edit}><Pencil/>Editar torneo</button>}
+ {e.status!=='cancelled'&&<button onClick={edit}><Pencil/>Editar torneo</button>}
+ {setup&&<button disabled={e.count>=e.capacity} onClick={()=>setEditing("batch")}><Plus/>Cargar inscripciones</button>}
  <button className="light" onClick={()=>list.current.scrollIntoView()}><Users/>Inscriptos ({e.count})</button>
  </div>
  {e.matches.length?<Board e={e} send={send}/>:<Details e={e}/>}
@@ -329,7 +385,7 @@ function App(){
  <div className="info"><div className="title"><h3>{x.title}</h3><small className={'tag c'+categories.indexOf(x.category)}>{x.category}</small><small>{levelSummary(x)}</small></div>
  <div className="meta"><span><Clock3/>{date(x,{weekday:'long'})} · {x.time} hs</span><span><Users/>{x.required?'En pareja':'Individual o pareja'}</span><span>{price(x)}</span></div></div>
  <div className="capacity">{page===0?<><div><b>{x.count}/{x.capacity}</b> inscriptos</div><progress value={x.count} max={x.capacity}/></>:<b>{labels[x.status]}</b>}
- {page===2&&admin&&x.status!=='cancelled'&&<button className="link view-list" aria-label={'Editar torneo '+x.title} onClick={()=>open('edit',x)}><Pencil/>Editar torneo</button>}
+ {page===2&&role&&x.status!=='cancelled'&&<button className="link view-list" aria-label={'Editar torneo '+x.title} onClick={()=>open('edit',x)}><Pencil/>Editar torneo</button>}
  {page!==2&&x.roster&&<button className="link view-list" onClick={()=>open('roster',x)}>Ver inscriptos</button>}</div>
  <button onClick={()=>open(['register','board','manage'][page],x)}>{page===2?'Gestionar':page===1?'Resultados':can?'Inscribirme':'Ver detalle'} <ArrowRight/></button></article>
  })}
@@ -342,7 +398,7 @@ function App(){
  {modal==='register'&&e&&<Register e={e} send={send}/>}
  {modal==='board'&&e&&<Board e={e}/>}
  {modal==='roster'&&e&&<Roster e={e}/>}
- {modal==='edit'&&e&&admin&&<Edit e={e} send={send} back={()=>open('manage',e)}/>}
+ {modal==='edit'&&e&&role&&<Edit admin={admin} e={e} send={send} back={()=>open('manage',e)}/>}
  {modal==='manage'&&e&&role&&<Manage e={e} send={send} admin={admin} clearError={()=>F('')} invite={()=>open('invite',e)} edit={()=>open('edit',e)}/>}
  {modal==='invite'&&e&&role&&(canInvite(e)?<Invitation e={e} local={local} ai={data.ai} back={()=>open('manage',e)}/>:<p>La inscripción ya no está disponible.</p>)}
  </Modal>}</>

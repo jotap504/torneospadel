@@ -43,7 +43,8 @@ export function change(db,role,b){
  }
  check(e,'No se encontró el evento')
  if(b.action==='edit'){
-  check(admin,'Solo administración puede editar el evento')
+  check(admin||role==='organizador','Iniciá sesión para editar el torneo')
+  if(!admin)check(b.showRoster===!!e.showRoster,'Solo administración puede cambiar la visibilidad de los inscriptos.')
   check(e.status!=='cancelled','El evento está cancelado')
   check(b.version===(e.version??0),'Otra persona editó el evento. Cerrá y volvé a abrir la edición.')
   const {date=e.date,time=e.time,capacity=e.capacity,cost=e.cost}=b
@@ -68,6 +69,29 @@ export function change(db,role,b){
  function pair(ids){
   check(ids.length===2&&ids[0]!==ids[1]&&ids.every(free)&&compatible(e,ids.map(person)),'Elegí dos participantes disponibles y compatibles')
   e.teams.push({id:uid(),ids,zone:'A'})
+ }
+ if(b.action==='staffRegister'){
+  check(admin||role==='organizador','Iniciá sesión para cargar inscripciones.')
+  check(['open','closed'].includes(e.status),'Solo podés agregar inscriptos antes de publicar los partidos.')
+  check(b.version===(e.version??0),'El torneo cambió. Volvé a abrir la tabla.')
+  check(Array.isArray(b.groups)&&b.groups.length>0&&b.groups.length<=e.capacity,'Revisá las inscripciones.')
+  const draft={...e,people:[...e.people],teams:[...e.teams]}
+  for(const [i,group] of b.groups.entries()){
+   try{
+    check(Array.isArray(group)&&[1,2].includes(group.length)&&(!e.required||group.length===2),'Revisá la cantidad de jugadores por inscripción.')
+    check(draft.people.length+group.length<=e.capacity,'No hay cupo suficiente.')
+    const players=group.map(p=>{
+     const player=playerDetails(draft,p)
+     draft.people.push(player)
+     return player
+    })
+    check(compatible(e,players),'En mixto se necesita un hombre y una mujer.')
+    if(players.length===2)draft.teams.push({id:uid(),ids:players.map(p=>p.id),zone:'A'})
+   }catch(err){throw Error('Inscripción '+(i+1)+' · '+err.message)}
+  }
+  e.people=draft.people
+  e.teams=draft.teams
+  return
  }
  if(b.action==='register'){
   check((b.version??0)===(e.version??0),'El torneo cambió. Revisá la fecha, el costo y las condiciones antes de confirmar de nuevo.')

@@ -92,7 +92,30 @@ await isolated(async (url,reset,root)=>{
    }
    // Optional cases combine pair and single registrations.
    const singles=required?0:index===0?pairs*2:4
-   for(let i=0;i<e.capacity;){
+   const batch=index===3||index===4
+   if(batch){
+    await login('organizador')
+    await click('Editar torneo '+e.title)
+    assert.equal(await p.locator('[name=showRoster]').count(),0)
+    await field('conditions','Carga por tabla')
+    await click('Guardar cambios')
+    await click('Cargar inscripciones')
+    assert.equal((await state()).conditions,'Carga por tabla')
+    for(let i=0;i<4;i++)await click('Agregar individual')
+    await click('Agregar pareja')
+    for(let i=0;i<6;i++){
+     const a=player(i,e.category),row=p.locator('.batch tbody tr').nth(i)
+     for(const k of ['name','uf','phone'])await row.locator('[name$="-'+k+'"]').fill(a[k])
+     for(const k of ['level','gender'])await row.locator('[name$="-'+k+'"]').selectOption(String(a[k]))
+    }
+    assert.ok(await p.locator('dialog').evaluate(d=>d.scrollWidth<=d.clientWidth+1))
+    await click('Guardar inscripciones (6 jugadores)')
+    await wait('Inscriptos (6)')
+    await click('Cerrar')
+    await click('Salir · organizador')
+    await wait('Acceso staff')
+   }
+   for(let i=batch?6:0;i<e.capacity;){
     const pair=i>=singles
     await click('Inscribirme')
     if(pair&&!required)await p.getByText('Me anoto con pareja').click()
@@ -143,7 +166,7 @@ await isolated(async (url,reset,root)=>{
    await login('organizador')
    await click('Gestionar')
    await wait('Cerrar inscripción y armar zonas')
-   assert.equal(await button('Editar torneo').count(),0)
+   assert.equal(await button('Editar torneo').count(),1)
    await click('Cerrar inscripción y armar zonas')
    await wait('Reabrir inscripción')
    for(let left=singles;left;left-=2){

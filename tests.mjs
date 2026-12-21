@@ -114,7 +114,7 @@ test('Cupo de mixtos con jugadores sin pareja y múltiplos de Escalera',()=>{
   assert.equal(db[0].people.length,3)
  }
 })
-test('Lista privada por defecto, alta por categoría y edición exclusiva de administración',()=>{
+test('Lista privada por defecto, alta por categoría y visibilidad exclusiva de administración',()=>{
  const db=[]
  assert.throws(()=>change(db,'admin',{...settings,levels:[]}))
  assert.throws(()=>change(db,'admin',{...settings,levels:[3,8]}))
@@ -229,4 +229,28 @@ test('Marcadores posibles y sets al mejor de tres',()=>{
  assert.equal(score(full,[[6,2],[6,7],[5,7]]),1)
  assert.throws(()=>score(full,[[6,4],[6,3],[7,5]]))
  assert.throws(()=>score(full,[[6,5],[6,4]]))
+})
+test('Tabla de inscripciones del staff antes de publicar, con guardado completo o sin cambios',()=>{
+ const db=[]
+ change(db,'admin',settings)
+ const e=db[0],id=e.id
+ const save=(groups,role='organizador')=>change(db,role,{id,action:'staffRegister',version:0,groups})
+ const groups=[[people[0]],[people[1]],people.slice(2,4)]
+ assert.throws(()=>save(groups,''))
+ assert.throws(()=>save([...groups,[people[0]]]))
+ assert.throws(()=>save([[people[0],people[2]]]))
+ assert.equal(e.people.length,0)
+ assert.equal(e.teams.length,0)
+ change(db,'organizador',{id,action:'close'})
+ save(groups)
+ assert.equal(e.status,'closed')
+ assert.equal(e.people.length,4)
+ assert.equal(e.teams.length,1)
+ assert.throws(()=>save([[people[4]],[people[5]],[people[6]],[people[7]],[people[0]]]),/cupo/)
+ assert.equal(e.people.length,4)
+ e.status='live'
+ assert.throws(()=>save([[people[4]]]))
+ const required=[]
+ change(required,'admin',{...settings,required:true})
+ assert.throws(()=>change(required,'organizador',{action:'staffRegister',id:required[0].id,version:0,groups:[[people[0]]]}))
 })

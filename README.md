@@ -8,13 +8,15 @@ El primer inicio genera accesos.local.json. Los usuarios de Acceso staff son adm
 
 ## Jornada
 
-Ingresá por **Acceso staff** como **admin**. En **Gestión**, cada torneo activo tiene el botón **Editar torneo**, incluso cuando ya empezó.
+Ingresá por **Acceso staff** como **admin** u **organizador**. En **Gestión**, cada torneo activo tiene el botón **Editar torneo**, incluso cuando ya empezó.
 
 Con cualquiera de los dos perfiles, entrá en **Gestión → Gestionar → Inscriptos → Editar** para corregir el nombre, la UF, el celular, la categoría o la pareja. Si cambiás de compañero, revisá cómo quedan las parejas antes de guardar. Una vez publicados los cruces, solo podés intercambiar jugadores entre equipos de la misma zona con partidos pendientes. En Escalera se aplica a la ronda actual. Los partidos jugados conservan sus participantes y marcadores. En parejas fijas los puntos quedan en el equipo.
 
 Podés reprogramar el día y la hora, modificar el costo por persona (0 significa gratis) y ajustar el cupo desde **Gestión → Gestionar → Editar torneo**. Los cambios mantienen las personas inscriptas, sus parejas y los resultados. El formulario indica el mínimo de jugadores según las inscripciones y el formato. Si cerraste la inscripción manualmente, ampliar el cupo no la reabre. Compartí una invitación actualizada para avisar los cambios.
 
-En **Gestión → Gestionar → Editar torneo**, el administrador puede cambiar el nombre, la descripción y condiciones, el premio, la cantidad de canchas, los niveles admitidos y la visibilidad de la lista. Cuando ya se cargaron resultados, cambiar las canchas conserva los turnos jugados y distribuye los partidos pendientes a partir del siguiente turno. Las canchas quedan bloqueadas al finalizar.
+En **Gestión → Gestionar → Editar torneo**, ambos perfiles pueden cambiar el nombre, la descripción y condiciones, el premio, la cantidad de canchas y los niveles admitidos. Solo el administrador decide si la lista es pública. Cuando ya se cargaron resultados, cambiar las canchas conserva los turnos jugados y distribuye los partidos pendientes a partir del siguiente turno. Las canchas quedan bloqueadas al finalizar.
+
+Desde **Gestión → Gestionar → Cargar inscripciones** podés agregar varias filas individuales o en pareja y guardarlas juntas antes de publicar los partidos. Si la inscripción en pareja es obligatoria, solo se ofrecen parejas. La carga interna permite sumar gente después del cierre sin reabrir la inscripción web.
 
 La lista pública está desactivada por defecto. Al activar **Mostrar «Ver inscriptos» al público**, cualquier visitante puede ver nombres, parejas y jugadores que buscan compañero. En Escalera aparecen las parejas iniciales. Los partidos y sus resultados siguen siendo públicos independientemente de la lista. Solo la organización ve la UF, el celular y el nivel individual.
 
