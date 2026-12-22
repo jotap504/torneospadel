@@ -1,5 +1,5 @@
 import {randomUUID as uid} from 'node:crypto'
-import {categories,types,modes,check,fixture,score,today,ladder,levels,schedule,minimumCapacity,partnerPlan,playerEditKey,applyPartners,tableKey} from './rules.mjs'
+import {categories,types,modes,check,fixture,initialMatches,programMatches,matchMinutes,score,today,ladder,levels,schedule,minimumCapacity,partnerPlan,playerEditKey,applyPartners,tableKey} from './rules.mjs'
 function validateBooking({date,time,capacity,cost},previous){
  if(!previous.date||date!==previous.date||time!==previous.time){
   check(typeof date==='string'&&typeof time==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&date>=today()&&/^([01]\d|2[0-3]):[0-5]\d$/.test(time)&&Date.parse(date+'T'+time+':00-03:00')>Date.now(),'Elegí fecha y hora futuras')
@@ -70,7 +70,8 @@ export function change(db,role,b){
   if(b.courts!==e.courts&&e.matches.length){
    const played=schedule(e)
    e.matches.forEach((match,i)=>{
-    if(match.sets)match.fixed={slot:played[i].slot,court:played[i].court}
+    if(match.sets)match.fixed={slot:played[i].slot,court:played[i].court,minute:played[i].minute}
+    else delete match.fixed
    })
   }
   Object.assign(e,{title,date,time,capacity,cost,conditions,prize,courts:b.courts,levels:selected,showRoster:b.showRoster,version:b.version+1})
@@ -115,7 +116,19 @@ export function change(db,role,b){
    }
    draft.teams=draft.teams.map(t=>({...t,zone:zones.get(t.id)}))
   }
-  Object.assign(e,{people:draft.people,teams:draft.teams,matches:draft.matches,playerRevision:(e.playerRevision??0)+1})
+  if(b.program){
+   const {mode,rounds,minutes,rows,revision}=b.program
+   check(revision===(e.programRevision??0),'Se cargaron resultados. Volvé a abrir la tabla.')
+   if(['open','closed'].includes(e.status)){
+    draft.teams=draft.teams.map(t=>({...t}))
+    draft.status='closed'
+    change([draft],role,{action:'start',id:e.id,mode,rounds,zones:Object.fromEntries(draft.teams.map(t=>[t.id,t.zone]))})
+    draft.minutes=minutes
+   }else check(e.status==='live'&&minutes===matchMinutes(e),'No se puede cambiar la duración.')
+   draft.matches=programMatches(draft,rows)
+   draft.programRevision=revision+1
+  }
+  Object.assign(e,draft,{playerRevision:(e.playerRevision??0)+1})
   return
  }
  if(b.action==='staffRegister'){
@@ -182,16 +195,8 @@ export function change(db,role,b){
    check(e.people.length===e.teams.length*2&&e.teams.length>=2&&modes.includes(b.mode),'Completá las parejas')
    for(const t of e.teams){t.zone=str(b.zones[t.id],24).toUpperCase();check(t.zone,'Falta una zona')}
    e.mode=b.mode
-   if(e.type===types[2]){
-    check(Number.isInteger(b.rounds)&&b.rounds>0&&b.rounds<=24,'Elegí entre 1 y 24 rondas')
-    e.rounds=b.rounds
-    e.mode=modes[0]
-    for(const zone of new Set(e.teams.map(t=>t.zone))){
-     const a=e.teams.filter(t=>t.zone===zone)
-     check(a.length%2===0,'Escalera necesita un número par de parejas por zona')
-     for(let i=0;i<a.length;i+=2)e.matches.push({zone,r:1,ids:[a[i].id,a[i+1].id]})
-    }
-   }else e.matches=fixture(e.teams,b.mode,b.rounds)
+   e.matches=initialMatches(e.teams,b.mode,b.rounds,e.type===types[2])
+   if(e.type===types[2]){e.rounds=b.rounds;e.mode=modes[0]}
    e.status='live'
    return
   }
@@ -201,6 +206,7 @@ export function change(db,role,b){
   score(e,b.sets)
   check(e.matches[b.index]&&e.matches[b.index].ids.join()===b.match&&(b.revision??0)===(e.matches[b.index].revision??0),'Revisá el partido y las parejas antes de cargar el resultado.')
   e.matches[b.index].sets=b.sets
+  e.programRevision=(e.programRevision??0)+1
   return
  }
  if(b.action==='next'&&e.status==='live'&&e.rounds&&e.matches.every(m=>m.sets)){
@@ -234,7 +240,7 @@ export function view(db,role){
   const pairNames=t=>t.ids.map(id=>names.get(id))
   const result={...e,levels:e.levels??levels,count:people.length,...(role?{people}:{}),
    teams:role||e.matches.length?teams.map(t=>({...t,names:pairNames(t),name:pairNames(t).join(' / ')})):[]}
-  result.matches=e.matches.map(({playedBy,...m})=>playedBy?{...m,playedNames:playedBy.map(ids=>ids.map(id=>names.get(id)).join(' / '))}:m)
+  result.matches=e.matches.map(({playedBy,...m})=>playedBy?{...m,...(role?{playedBy}:{}),playedNames:playedBy.map(ids=>ids.map(id=>names.get(id)).join(' / '))}:m)
   if(e.showRoster===true&&e.status!=='cancelled'){
    const initial=e.rounds?teams.slice(0,people.length/2):teams
    const paired=new Set(initial.flatMap(t=>t.ids))

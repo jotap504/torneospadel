@@ -265,13 +265,38 @@ await isolated(async (url,reset,root)=>{
     assert.match(summary,/Sin zona \(0\)/)
     assert.match(summary,/Sin pareja \(0\)/)
     assert.ok(summary.includes('Zona A · '+groups[0]+' parejas'))
-    await click('Guardar cambios')
-    await wait('Publicar partidos')
+    await click('Armar partidos por zona')
    }
    if(t!==2)await select('¿Cómo se juega en cada zona?',modes[m])
    if(t===2||m)await p.getByLabel('Rondas',{exact:true}).fill(String(rounds))
+   let first
+   if(batch){
+    await p.getByLabel('Minutos por turno').fill('25')
+    const inputs=p.locator('.game-row input')
+    first=await inputs.first().inputValue()
+    assert.equal(first,e.date+'T'+e.time)
+    assert.ok(await p.locator('dialog').evaluate(d=>d.scrollWidth<=d.clientWidth+1))
+    if(index===3){
+     await p.locator('.game-row').first().getByLabel('Cancha').selectOption('2')
+     assert.ok(await button('Publicar partidos').isDisabled())
+     await click('Deshacer ajustes')
+    }
+    await inputs.first().fill('2099-07-01T21:15')
+   }
    await click('Publicar partidos')
    await wait('Cargar resultado')
+   if(batch){
+    assert.equal((await state()).minutes,25)
+    await p.getByText('01/07/2099 · 21:15 hs').waitFor()
+    await click('Tabla de inscriptos')
+    await click('Editar partidos')
+    const input=p.locator('.game-row input').first()
+    assert.equal(await input.inputValue(),'2099-07-01T21:15')
+    await input.fill(first)
+    await click('Guardar programación')
+    await wait('Cargar resultado')
+    assert.equal((await state()).matches[0].fixed.minute,0)
+   }
    if(index===1){
     await click('Inscriptos (8)')
     await click('Editar a Socio 000')

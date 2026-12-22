@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {change,view,demo} from './events.mjs'
 import {types,modes,score,schedule,fixture,ladder,standings} from './rules.mjs'
-import {currentTeams,partnerOf,playerEditKey,tableKey,proposeZones,proposePairs} from './rules.mjs'
+import {currentTeams,partnerOf,playerEditKey,tableKey,proposeZones,proposePairs,matchDate,initialMatches,programMatches} from './rules.mjs'
 const settings={action:'create',title:'Copa',type:types[2],category:'Mixto',date:'2099-01-01',time:'19:00',sets:1,games:4,mini:true,capacity:8,courts:1,cost:0,conditions:'',prize:''}
 const people=demo()[0].people.slice(0,8).map((p,i)=>({...p,level:4+i%4}))
 test('Editar un inscripto mantiene el ID, controla permisos, duplicados y parejas mixtas',()=>{
@@ -376,4 +376,44 @@ test('Las parejas propuestas admiten cambios manuales y se guardan junto a las z
  assert.deepEqual(e.teams[0],{...original,zone:'A'})
  assert.equal(partnerOf(e.teams,e.people[2].id),e.people[5].id)
  assert.equal(e.teams.length,4)
+})
+
+test('Programación desde la tabla con altas, cruces y horarios editables y protección de resultados',()=>{
+ const db=[]
+ change(db,'admin',{...settings,time:'23:45',type:types[1],courts:2})
+ const e=db[0],id=e.id
+ const groups=Array.from({length:4},(_,i)=>people.slice(i*2,i*2+2))
+ const zones=groups.map((_,i)=>[i*2,i*2+1,'A'])
+ const teams=groups.map((_,id)=>({id,zone:'A',ids:['a'+id,'b'+id]}))
+ const matches=initialMatches(teams,modes[0],3,false)
+ const rows=schedule({...e,minutes:25,matches}).map(m=>[m.court,m.minute,...m.ids])
+ const publish=(rows,revision=0)=>change(db,'organizador',{action:'saveTable',key:tableKey(e),id,edits:[],swaps:[],groups:e.matches.length?[]:groups,zones:e.matches.length?undefined:zones,program:{rows,mode:modes[0],minutes:25,revision}})
+ const bad=structuredClone(rows)
+ bad[1][0]=1
+ bad[1][1]=24
+ assert.throws(()=>publish(bad),/cancha/)
+ assert.equal(e.people.length,0)
+ assert.equal(e.status,'open')
+ const conflict=structuredClone(rows)
+ conflict[2][1]=20
+ conflict[2][0]=3
+ assert.throws(()=>programMatches({...e,matches,teams,courts:3,minutes:25},conflict),/jugador/)
+ const wrong=structuredClone(rows)
+ wrong[0][2]=wrong[0][3]
+ assert.throws(()=>publish(wrong),/distintas/)
+ rows[0][0]=2
+ rows[1][0]=1
+ publish(rows)
+ assert.equal(e.status,'live')
+ assert.equal(schedule(e)[0].court,2)
+ assert.equal(matchDate(e,schedule(e)[2].minute),'2099-01-02T00:10')
+ change(db,'admin',{id,action:'score',index:0,match:e.matches[0].ids.join(),sets:[[4,1]]})
+ rows[0][1]=120
+ rows[1][1]=95
+ assert.throws(()=>publish(rows,1),/resultados/)
+ publish(rows,2)
+ assert.equal(schedule(e)[0].minute,0)
+ assert.equal(schedule(e)[1].minute,95)
+ assert.deepEqual(e.matches[0].sets,[[4,1]])
+ assert.equal(schedule(view(db,'')[0])[1].minute,95)
 })

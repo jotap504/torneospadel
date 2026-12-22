@@ -138,7 +138,7 @@ export function fixture(teams,mode,rounds){
   for(let r=1;r<=count;r++){
    for(let i=0;i<a.length/2;i++){
     const b=a.at(-1-i)
-    if(a[i]&&b)matches.push({zone:z,r,ids:[a[i],b]})
+    if(a[i]!=null&&b!=null)matches.push({zone:z,r,ids:[a[i],b]})
    }
    a.splice(1,0,a.pop())
   }
@@ -179,13 +179,75 @@ export function ladder(e,z){
  }
  return [...players.values()].sort((a,b)=>b.pts-a.pts||b.dif-a.dif)
 }
+export function initialMatches(teams,mode,rounds,esc){
+ check(teams.length>=2&&modes.includes(mode),'Completá al menos dos parejas.')
+ check(teams.every(t=>t.zone),'Falta una zona')
+ if(!esc)return fixture(teams,mode,rounds)
+ check(Number.isInteger(rounds)&&rounds>0&&rounds<=24,'Elegí entre 1 y 24 rondas')
+ const matches=[]
+ for(const zone of new Set(teams.map(t=>t.zone))){
+  const a=teams.filter(t=>t.zone===zone)
+  check(a.length%2===0,'Escalera necesita un número par de parejas por zona')
+  for(let i=0;i<a.length;i+=2)matches.push({zone,r:1,ids:[a[i].id,a[i+1].id]})
+ }
+ return matches
+}
+export const matchMinutes=e=>e.minutes??(e.sets===3?90:e.mini?20:e.games===4?25:e.games===5?30:40)
+export const matchDate=(e,minute)=>new Date(Date.parse(e.date+'T'+e.time+':00Z')+minute*60000).toISOString().slice(0,16)
 export function schedule(e){
  const slots=[]
+ const duration=matchMinutes(e)
  const offset=e.matches.reduce((last,m)=>Math.max(last,m.fixed?.slot??0),0)
+ const start=e.matches.reduce((last,m)=>m.fixed?Math.max(last,(m.fixed.minute??(m.fixed.slot-1)*duration)+duration):last,0)
  return e.matches.map(m=>{
-  if(m.fixed)return {...m,...m.fixed}
+  if(m.fixed)return {...m,...m.fixed,minute:m.fixed.minute??(m.fixed.slot-1)*duration}
   let slot=slots.findIndex(s=>s.r===m.r&&s.used<e.courts)
   if(slot<0)slot=slots.push({r:m.r,used:0})-1
-  return {...m,slot:offset+slot+1,court:++slots[slot].used}
+  return {...m,slot:offset+slot+1,court:++slots[slot].used,minute:start+slot*duration}
  })
+}
+// Rows reference the tournament's team order, including teams created in this same save.
+export function programMatches(e,rows){
+ const duration=matchMinutes(e),original=schedule(e)
+ check(Number.isInteger(duration)&&duration>=5&&duration<=240,'Usá entre 5 y 240 minutos por turno.')
+ check(Array.isArray(rows)&&rows.length===original.length,'Cambió la lista de partidos.')
+ const seen=new Set(),rounds=new Set(),busy=new Map()
+ const games=original.map((m,i)=>{
+  if(m.sets)return m
+  const [court,minute,a,b]=rows[i]
+  check(Number.isInteger(court)&&court>=1&&court<=e.courts,'Revisá la cancha del partido '+(i+1)+'.')
+  check(Number.isInteger(minute)&&minute>=0&&minute<=366*1440,'El partido '+(i+1)+' debe comenzar a partir del inicio del torneo.')
+  check(a!==b&&[a,b].every(t=>Number.isInteger(t)&&e.teams[t]?.zone===m.zone),'Elegí dos parejas distintas de la zona '+m.zone+'.')
+  const ids=[e.teams[a].id,e.teams[b].id]
+  if(e.rounds)check(ids.every(id=>original.some(x=>x.r===m.r&&x.ids.includes(id))),'Elegí parejas de esta ronda.')
+  return {...m,court,minute,ids}
+ })
+ const starts=[...new Set(games.map(g=>g.minute))].sort((a,b)=>a-b)
+ const index=new Map(e.teams.map(t=>[t.id,t]))
+ let lastRound=1,barrier=0,end=0
+ for(const [i,m] of games.entries()){
+  const key=[...m.ids].sort().join(',')
+  check(!seen.has(key),'Se repite un cruce en la zona '+m.zone+'.')
+  seen.add(key)
+  for(const id of m.ids){
+   check(!rounds.has(m.r+':'+id),'Una pareja juega dos veces en la ronda '+m.r+' de la zona '+m.zone+'.')
+   rounds.add(m.r+':'+id)
+  }
+  if(e.rounds&&m.r!==lastRound){barrier=end;lastRound=m.r}
+  check(m.minute>=barrier,'La ronda debe empezar después de la anterior.')
+  end=Math.max(end,m.minute+duration)
+  const players=m.playedBy?.flat()??m.ids.flatMap(id=>index.get(id).ids)
+  for(const resource of ['court-'+m.court,...players]){
+   if(!busy.has(resource))busy.set(resource,[])
+   busy.get(resource).push({i,start:m.minute})
+  }
+ }
+ for(const [resource,uses] of busy){
+  uses.sort((a,b)=>a.start-b.start)
+  for(let j=1;j<uses.length;j++){
+   const a=uses[j-1],b=uses[j]
+   check(b.start-a.start>=duration,'Los partidos '+(a.i+1)+' y '+(b.i+1)+' se superponen '+(resource.startsWith('court-')?'en la cancha '+resource.slice(6):'para un jugador')+'.')
+  }
+ }
+ return games.map(({ids,court,minute},i)=>({...e.matches[i],ids,fixed:{court,minute,slot:starts.indexOf(minute)+1}}))
 }
