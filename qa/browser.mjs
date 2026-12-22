@@ -289,7 +289,7 @@ await isolated(async (url,reset,root)=>{
     assert.equal((await state()).minutes,25)
     await p.getByText('01/07/2099 · 21:15 hs').waitFor()
     await click('Tabla de inscriptos')
-    await click('Editar partidos')
+    await click('Partidos y resultados')
     const input=p.locator('.game-row input').first()
     assert.equal(await input.inputValue(),'2099-07-01T21:15')
     await input.fill(first)
@@ -319,6 +319,51 @@ await isolated(async (url,reset,root)=>{
     assert.equal(saved.teams[1].name,'Socio 001 / Socio 003')
    }
    let n=0
+   if([0,3,4,6].includes(index)){
+    await click('Tabla de inscriptos')
+    await click('Partidos y resultados')
+    const firstRow=p.locator('.game-row').first()
+    const table=p.locator('.zone-positions table').first()
+    const other=p.locator('.zone-positions table').nth(1)
+    const otherBefore=index===3?await other.innerText():null
+    const spectator=index===3?await browser.newPage():null
+    if(spectator){
+     await spectator.goto(url)
+     await spectator.getByRole('button',{name:'Resultados',exact:true}).click()
+     await spectator.locator('article button').filter({hasText:'Resultados'}).click()
+     await spectator.locator('dialog table').first().waitFor()
+     await p.locator('.game-row input').nth(1).fill('2099-05-02T17:15')
+    }
+    const record=async(reverse)=>{
+     await firstRow.getByRole('button',{name:reverse?'Cargar resultado':'Corregir resultado'}).click()
+     for(const [j,[a,b]] of example(e,0).entries()){
+      await field(j+'a',reverse?b:a)
+      await field(j+'b',reverse?a:b)
+     }
+     await click('Guardar resultado')
+     await button('Guardar resultado').waitFor({state:'detached'})
+    }
+    await record(true)
+    const leader=()=>table.locator('tbody tr:first-child td:first-child').textContent()
+    const prior=await leader()
+    await record(false)
+    assert.notEqual(await leader(),prior)
+    const updated=await state()
+    assert.deepEqual(updated.matches[0].sets,example(e,0))
+    assert.equal(await table.locator('tbody tr:first-child td:last-child').textContent(),String(m?e.games:3))
+    if(spectator){
+     assert.equal(await other.innerText(),otherBefore)
+     assert.equal(await p.locator('.game-row input').nth(1).inputValue(),'2099-05-02T17:15')
+     const publicTable=spectator.locator('dialog table').first()
+     await publicTable.locator('tbody tr:first-child td:last-child').getByText(String(e.games),{exact:true}).waitFor({timeout:22000})
+     assert.equal(await publicTable.innerText(),await table.innerText())
+     await spectator.close()
+     await click('Deshacer ajustes')
+    }
+    await click('Volver a la tabla')
+    await click('Volver sin guardar')
+    n++
+   }
    while(true){
     while(await button('Cargar resultado').count()){
      await click('Cargar resultado')

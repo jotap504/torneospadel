@@ -6,7 +6,7 @@ import './style.css'
 import Invitation from './Invitation.jsx'
 import {Share2,Pencil,Check} from 'lucide-react'
 import {currentTeams,partnerOf,partnerPlan,playerEditKey,applyPartners,tableKey,initialMatches,programMatches,matchMinutes,matchDate,proposeZones,proposePairs} from './rules.mjs'
-import {types,categories,modes,format,today,standings,ladder,schedule,fixture,levels,levelLabel,levelSummary,minimumCapacity,capacityStep} from './rules.mjs'
+import {types,categories,modes,format,today,standings,ladder,schedule,fixture,score,levels,levelLabel,levelSummary,minimumCapacity,capacityStep} from './rules.mjs'
 const date=(e,opt)=>new Date(e.date+'T12:00').toLocaleDateString('es-AR',opt)
 const price=e=>e.cost?'$'+e.cost.toLocaleString('es-AR')+' por persona':'Gratis'
 const expired=e=>Date.parse(e.date+'T'+e.time+':00-03:00')<=Date.now()
@@ -136,6 +136,31 @@ function Register({e,send}){
  <label><input key={e.version??0} required type="checkbox"/>Acepto las condiciones y tengo permiso para registrar estos datos.</label><button>Confirmar inscripción <ArrowRight/></button>
  </form>:<b>{e.count===e.capacity?'Cupo completo':'Inscripciones cerradas'}</b>}</>
 }
+function Positions({e,zone}){
+ const rows=(e.rounds?ladder:standings)(e,zone)
+ return <table aria-label={'Posiciones de la zona '+zone}><thead><tr><th>{e.rounds?'Jugador':'Pareja'}</th><th>PJ</th><th>Dif.</th><th>Pts.</th></tr></thead><tbody>
+ {rows.map(t=><tr key={t.id}><td>{t.name}</td><td>{t.pj}</td><td>{t.dif}</td><td><b>{t.pts}</b></td></tr>)}
+ </tbody></table>
+}
+function ScoreEditor({e,m,i,send,close}){
+ const [original]=state(m)
+ const [problem,setProblem]=state('')
+ const changed=JSON.stringify(original.sets)!==JSON.stringify(m.sets)||original.ids.join()!==m.ids.join()||original.revision!==m.revision
+ return <form className="score-editor" onSubmit={async ev=>{
+  ev.preventDefault()
+  if(changed)return
+  const d=values(ev.currentTarget)
+  const sets=Array.from({length:e.sets},(_,k)=>[d[k+'a'],d[k+'b']]).filter(s=>s.some(Boolean)).map(s=>s.map(n=>n===''?-1:+n))
+  try{score(e,sets)}catch(err){setProblem(err.message);return}
+  if(await send({action:'score',index:i,sets,match:m.ids.join(),revision:m.revision??0,expectedSets:original.sets??null}))close(true)
+  else setProblem('No se guardó el resultado. Revisá el partido y volvé a intentar.')
+ }}>
+ {e.mini&&<p>Si llegaron a 2–2, ingresá solo el resultado del mini tiebreak (ej. 5–3).</p>}
+ {Array.from({length:e.sets},(_,k)=><div className="grid" key={k}>{['a','b'].map((v,j)=><Field key={v} name={k+v} label={'Set '+(k+1)+' · Pareja '+(j+1)} type="number" min="0" max="7" required={k<2} defaultValue={original.sets?.[k]?.[j]}/>)}</div>)}
+ {(changed||problem)&&<p role="alert" className="error">{changed?'El partido cambió. Cancelá y revisá el resultado actualizado.':problem}</p>}
+ <div className="manage-tools"><button disabled={changed}>Guardar resultado</button><button type="button" className="light" onClick={close}>Cancelar</button></div>
+ </form>
+}
 function Board({e,send}){
  const teams=id=>e.teams.find(t=>t.id===id)
  const last=e.matches.at(-1).r
@@ -145,23 +170,13 @@ function Board({e,send}){
  {e.matches.some(m=>m.playedNames)&&<p>Hubo cambios de pareja. La tabla muestra las parejas actuales con los puntos acumulados por equipo. Cada marcador indica quiénes jugaron.</p>}
  <p>{e.rounds?'Escalera · 3 puntos por victoria individual. Los mejores de cada zona suben a las primeras canchas.':e.mode===modes[1]?'Se suma un punto por game ganado. El mini tiebreak cuenta como 3–2.':'Todos contra todos · 3 puntos por victoria.'} Desempate por diferencia de games. Si persiste, comparten posición.</p>
  {[...new Set(e.teams.map(t=>t.zone))].map(z=><section key={z}><h3>Zona {z}</h3>
- <table><thead><tr><th>{e.rounds?'Jugador':'Pareja'}</th><th>PJ</th><th>Dif.</th><th>Pts.</th></tr></thead><tbody>
- {(e.rounds?ladder:standings)(e,z).map(t=><tr key={t.id}><td>{t.name}</td><td>{t.pj}</td><td>{t.dif}</td><td><b>{t.pts}</b></td></tr>)}
- </tbody></table></section>)}
+ <Positions e={e} zone={z}/></section>)}
  <h3>Partidos</h3>
  {schedule(e).map((m,i)=>({...m,i})).sort((a,b)=>a.minute-b.minute||a.court-b.court).map(({i,...m})=><section key={i}><small>Zona {m.zone} · Ronda {m.r} · Turno {m.slot} · Cancha {m.court}</small>
  <div><b>{matchDate(e,m.minute).slice(0,10).split('-').reverse().join('/')} · {matchDate(e,m.minute).slice(11)} hs</b></div>
  {m.ids.map((id,j)=><div className="line" key={id}><strong>{m.playedNames?.[j]??teams(id).name}</strong><b>{m.sets?.map(s=>s[j]).join('　')??'–'}</b></div>)}
  {e.mini&&m.sets?.[0].includes(5)&&<p>Mini tiebreak en 2–2</p>}
- {send&&e.status==='live'&&(!e.rounds||m.r===last)&&(edit!==i+'-'+(m.revision??0)?<button className="light" onClick={()=>E(i+'-'+(m.revision??0))}>{m.sets?'Corregir':'Cargar resultado'}</button>:<form onSubmit={async ev=>{
- ev.preventDefault()
- const d=values(ev.target)
- const sets=Array.from({length:e.sets},(_,k)=>[d[k+'a'],d[k+'b']]).filter(s=>s.some(Boolean)).map(s=>s.map(n=>n===''?-1:+n))
- if(await send({action:'score',index:i,sets,match:m.ids.join(),revision:m.revision??0}))E(null)
- }}>
- {e.mini&&<p>Si llegaron a 2–2, ingresá solo el resultado del mini tiebreak (ej. 5–3).</p>}
- {Array.from({length:e.sets},(_,k)=><div className="grid" key={k}>{['a','b'].map((v,j)=><Field key={v} name={k+v} label={'Set '+(k+1)+' · Pareja '+(j+1)} type="number" min="0" max="7" required={k<2} defaultValue={m.sets?.[k]?.[j]}/>)}</div>)}
- <button>Guardar resultado</button></form>)}</section>)}
+ {send&&e.status==='live'&&(!e.rounds||m.r===last)&&(edit!==i+'-'+(m.revision??0)?<button className="light" onClick={()=>E(i+'-'+(m.revision??0))}>{m.sets?'Corregir':'Cargar resultado'}</button>:<ScoreEditor e={e} m={m} i={i} send={send} close={()=>E(null)}/>)}</section>)}
  {send&&e.status==='live'&&e.matches.every(m=>m.sets)&&<button onClick={()=>send({action:last<e.rounds?'next':'finish'})}>{last<e.rounds?'Generar siguiente ronda':'Finalizar evento'}</button>}</>
 }
 const canInvite=e=>e.status==='open'&&!expired(e)&&e.count<e.capacity
@@ -265,7 +280,9 @@ function ZonePlanner({teams,people,ladderMode,apply,cancel}){
  <button type="button" disabled={!plan} onClick={()=>apply(plan)}>Aplicar propuesta</button>
  </div></section>
 }
-function MatchPlanner({event,save,back,stale}){
+function MatchPlanner({event,save,back,stale,send,rosterDirty}){
+ const [scoring,setScoring]=state(null)
+ const [saved,setSaved]=state(null)
  const live=event.status==='live',esc=event.type===types[2]
  const [mode,setMode]=state(event.mode??modes[0])
  const [rounds,setRounds]=state(event.rounds??3)
@@ -279,7 +296,7 @@ function MatchPlanner({event,save,back,stale}){
  try{
   if(!live)e.matches=initialMatches(e.teams,mode,rounds,esc)
   matches=schedule(e)
-  rows=matches.map((m,i)=>edits[i]??[m.court,m.minute,...m.ids.map(id=>teamIndex.get(id))])
+  rows=matches.map((m,i)=>(m.sets?null:edits[i])??[m.court,m.minute,...m.ids.map(id=>teamIndex.get(id))])
   programMatches(e,rows)
  }catch(err){error=err.message}
  function reset(fn){
@@ -299,13 +316,13 @@ function MatchPlanner({event,save,back,stale}){
   if(!groups.has(m.zone))groups.set(m.zone,[])
   groups.get(m.zone).push(i)
  })
- return <form className="program" onSubmit={ev=>{
-  ev.preventDefault()
+ function saveProgram(){
   if(error||stale)return
   if(confirm(live?'¿Guardar los cambios de la tabla y actualizar los partidos públicos?':'¿Guardar la tabla, cerrar la inscripción y publicar los partidos? Las zonas quedarán cerradas.'))
    save({mode,rounds,minutes,rows,revision:event.programRevision??0})
- }}>
- <h2 ref={heading}>{live?'Editar partidos':'Armar partidos por zona'}</h2>
+ }
+ return <div className="program">
+ <h2 ref={heading}>{live?'Partidos y resultados':'Armar partidos por zona'}</h2>
  <strong>{e.title} · {e.courts} {e.courts===1?'cancha':'canchas'}</strong>
  <p>Inicio · {date(e,{day:'numeric',month:'long'})} a las {e.time} hs. Incluí el tiempo de cambio de cancha en cada turno.</p>
  {!live&&<div className="program-settings">
@@ -313,7 +330,8 @@ function MatchPlanner({event,save,back,stale}){
  {(esc||mode===modes[1])&&<Field label="Rondas" type="number" value={rounds||''} min="1" max={esc?24:63} onChange={ev=>reset(()=>setRounds(+ev.target.value))}/>}
  <Field label="Minutos por turno" type="number" min="5" max="240" value={minutes||''} onChange={ev=>reset(()=>setMinutes(+ev.target.value))}/>
  </div>}
- {live&&<p>Turnos de {minutes} minutos. Los partidos con resultado quedan fijos.</p>}
+ {live&&<p>Turnos de {minutes} minutos. Al guardar cada resultado se actualizan las posiciones. Los partidos jugados conservan su cancha y horario.</p>}
+ {live&&rosterDirty&&<p>Guardá los cambios de inscriptos antes de cargar resultados.</p>}
  {esc&&<p>Escalera · Ronda {latest??1} de {rounds}. Los próximos cruces se generan según los resultados.</p>}
  <div className="manage-tools">
  <button type="button" className="light" onClick={back}>Volver a la tabla</button>
@@ -321,25 +339,36 @@ function MatchPlanner({event,save,back,stale}){
  </div>
  {[...groups].map(([zone,indices])=><section key={zone}>
  <h3>Zona {zone} · {indices.length} {indices.length===1?'partido':'partidos'}</h3>
+ {live&&<div className="zone-positions">
+ <strong>Posiciones · {indices.filter(i=>matches[i].sets).length} de {indices.length} partidos jugados{esc?' en esta ronda':''}</strong>
+ <Positions e={e} zone={zone}/>
+ </div>}
  {indices.map(i=>{
   const m=matches[i],row=rows[i]
   const eligible=e.teams.filter(t=>t.zone===zone&&(!esc||matches.some(x=>x.r===latest&&x.ids.includes(t.id))))
   return <div key={i} className="game-row">
   <b>Partido {i+1} · Ronda {m.r}{m.sets?' · Jugado':''}</b>
   {[0,1].map(j=><label key={j}>Pareja {j+1}
-   <select disabled={!!m.sets} value={row[j+2]} onChange={ev=>update(i,j+2,+ev.target.value)}>
+   <select disabled={!!m.sets||scoring===i} value={row[j+2]} onChange={ev=>update(i,j+2,+ev.target.value)}>
     {eligible.map(t=><option key={t.id} value={teamIndex.get(t.id)}>{m.playedNames&&m.ids[j]===t.id?m.playedNames[j]:t.name}</option>)}
    </select></label>)}
-  <label>Cancha<select disabled={!!m.sets} value={row[0]} onChange={ev=>update(i,0,+ev.target.value)}>
+  <label>Cancha<select disabled={!!m.sets||scoring===i} value={row[0]} onChange={ev=>update(i,0,+ev.target.value)}>
   {Array.from({length:Math.max(e.courts,row[0])},(_,j)=><option key={j}>{j+1}</option>)}</select></label>
-  <label>Fecha y hora<input required type="datetime-local" min={matchDate(e,0)} disabled={!!m.sets}
+  <label>Fecha y hora<input required type="datetime-local" min={matchDate(e,0)} disabled={!!m.sets||scoring===i}
    value={Number.isFinite(row[1])?matchDate(e,row[1]):''} onChange={ev=>update(i,1,(Date.parse(ev.target.value+'Z')-Date.parse(matchDate(e,0)+'Z'))/60000)}/></label>
+  {live&&<div className="match-score">
+   {m.sets&&<strong>{m.sets.map(set=>set.join('–')).join(' · ')}</strong>}
+   {saved===i&&<span role="status">Resultado guardado · Posiciones actualizadas</span>}
+   {scoring===i?<ScoreEditor e={e} m={m} i={i} send={send} close={done=>{setScoring(null);if(done)setSaved(i)}} />:
+    <button type="button" className="light" disabled={stale||rosterDirty||scoring!==null||!!edits[i]&&!m.sets} onClick={()=>{setSaved(null);setScoring(i)}}>{m.sets?'Corregir resultado':'Cargar resultado'}</button>}
+   {edits[i]&&<small>{m.sets?'Ya se cargó un resultado. Se mantiene la programación publicada.':'Guardá la programación para cargar el resultado de este partido.'}</small>}
+  </div>}
   </div>
  })}
  </section>)}
  {(error||stale)&&<p className="error" role="alert">{stale?'El torneo cambió. Volvé a abrir la tabla.':error}</p>}
- <button disabled={!!error||stale}>{live?'Guardar programación':'Publicar partidos'}</button>
- </form>
+ <button type="button" onClick={saveProgram} disabled={!!error||stale||scoring!==null}>{live?'Guardar programación':'Publicar partidos'}</button>
+ </div>
 }
 function Batch({e,send,back,pendingZones,onSaved}){
  const [planning,setPlanning]=state(false)
@@ -434,7 +463,7 @@ function Batch({e,send,back,pendingZones,onSaved}){
  }
  if(planning==='matches'){
   const teams=(setup?active:base.teams.map(t=>active.find(x=>x.id===t.id)??t)).map(t=>({...t,zone:zoneOf(t).trim().toUpperCase(),name:t.ids.map(id=>people[byId.get(id)].name).join(' / ')}))
-  return <MatchPlanner event={{...base,people,teams}} save={persist} back={()=>setPlanning(false)} stale={stale||base.programRevision!==e.programRevision}/>
+  return <MatchPlanner event={{...(stale?base:e),people,teams}} save={persist} back={()=>setPlanning(false)} stale={stale} send={send} rosterDirty={dirty}/>
  }
  return <form className="batch" onSubmit={save}>
  <h2 ref={heading}>Tabla de inscriptos</h2>
@@ -445,7 +474,7 @@ function Batch({e,send,back,pendingZones,onSaved}){
  {e.status==='live'&&<small>Solo podés intercambiar parejas de la misma zona con partidos pendientes{e.rounds?' en esta ronda':''}. Se mantienen los resultados y puntos.</small>}
  {stale&&<p className="error">La lista cambió. Volvé a abrir la tabla antes de guardar.</p>}
  {(setup||e.status==='live')&&people.length>0&&!planning&&<div className="manage-tools">
- <button type="button" disabled={stale||!!singles.length||!!unassigned.length||active.length<2} onClick={ev=>{if(ev.currentTarget.form.reportValidity())setPlanning('matches')}}>{setup?'Armar partidos por zona':'Editar partidos'}</button>
+ <button type="button" disabled={stale||!!singles.length||!!unassigned.length||active.length<2} onClick={ev=>{if(ev.currentTarget.form.reportValidity())setPlanning('matches')}}>{setup?'Armar partidos por zona':'Partidos y resultados'}</button>
  {setup&&<>
  {singles.length>0&&<button type="button" onClick={()=>setPlanning('pairs')}>Armar parejas por categoría</button>}
  <button type="button" onClick={()=>setPlanning('zones')}>Armar zonas por categoría</button>

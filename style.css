@@ -177,3 +177,15 @@ dialog:has(.program){width:min(1100px,96%)}
 .program input:disabled,.program select:disabled{color:#33534a;opacity:1;background:#eef3f1}
 @media(max-width:950px){.game-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.game-row{grid-template-columns:minmax(0,1fr)}.program input{max-width:100%}}
+
+.zone-positions{padding:12px 14px;margin-bottom:14px;background:#eef6f0;border-radius:12px}
+.zone-positions>strong{display:block;font-size:14px;margin-bottom:10px;color:var(--green)}
+.zone-positions td:last-child{font-weight:800}
+.match-score{grid-column:1/-1;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.match-score>strong{font-size:19px;letter-spacing:.04em}
+.match-score [role=status]{color:var(--green);font-size:13px}
+dialog .match-score>button.light{width:auto;margin:0 0 0 auto;padding:0 16px}
+.score-editor{width:100%}
+.score-editor .grid{margin:10px 0}
+dialog .score-editor .manage-tools{margin:12px 0 0}
+@media(max-width:650px){.zone-positions{padding:10px}.zone-positions table{font-size:13px}.zone-positions td:first-child{width:55%}}

@@ -205,6 +205,7 @@ export function change(db,role,b){
   if(e.rounds)check(e.matches[b.index]?.r===e.matches.at(-1).r,'La ronda ya cerró')
   score(e,b.sets)
   check(e.matches[b.index]&&e.matches[b.index].ids.join()===b.match&&(b.revision??0)===(e.matches[b.index].revision??0),'Revisá el partido y las parejas antes de cargar el resultado.')
+  if(b.expectedSets!==undefined)check(JSON.stringify(b.expectedSets)===JSON.stringify(e.matches[b.index].sets??null),'El resultado cambió. Revisá el marcador actualizado.')
   e.matches[b.index].sets=b.sets
   e.programRevision=(e.programRevision??0)+1
   return

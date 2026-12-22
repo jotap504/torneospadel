@@ -417,3 +417,18 @@ test('Programación desde la tabla con altas, cruces y horarios editables y prot
  assert.deepEqual(e.matches[0].sets,[[4,1]])
  assert.equal(schedule(view(db,'')[0])[1].minute,95)
 })
+
+test('Una corrección actualiza la clasificación y evita pisar un resultado más reciente',()=>{
+ const db=demo(),e=db[3],m=e.matches[0]
+ const before=standings(e,m.zone)
+ const save=(expectedSets,sets)=>change(db,'organizador',{id:e.id,action:'score',index:0,match:m.ids.join(),expectedSets,sets})
+ assert.throws(()=>save(null,[[1,4]]),/resultado cambió/)
+ save([[4,1]],[[1,4]])
+ const after=standings(e,m.zone)
+ assert.notEqual(after[0].id,before[0].id)
+ assert.equal(after[0].pj,1)
+ assert.equal(after[0].pts,3)
+ assert.equal(after[0].dif,3)
+ assert.throws(()=>save([[4,1]],[[4,0]]),/resultado cambió/)
+ assert.deepEqual(m.sets,[[1,4]])
+})
