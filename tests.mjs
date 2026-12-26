@@ -432,3 +432,24 @@ test('Una corrección actualiza la clasificación y evita pisar un resultado má
  assert.throws(()=>save([[4,1]],[[4,0]]),/resultado cambió/)
  assert.deepEqual(m.sets,[[1,4]])
 })
+
+test('Sorteos por participante, permisos, duplicados, publicación y premios posteriores',()=>{
+ const db=demo(),e=db[3],before=structuredClone(e)
+ const input={id:e.id,action:'raffle',sequence:0,prize:'Cena para dos',count:e.people.length}
+ assert.throws(()=>change(db,'',input))
+ assert.throws(()=>change(db,'admin',{...input,id:db[0].id,count:db[0].people.length}))
+ assert.throws(()=>change(db,'admin',{...input,prize:' '}))
+ assert.throws(()=>change(db,'admin',{...input,count:1}))
+ change(db,'organizador',input)
+ const draw=e.raffles[0]
+ assert.ok(e.people.some(p=>p.name===draw.winner))
+ assert.deepEqual(view(db,'')[3].raffles,[draw])
+ assert.deepEqual(Object.keys(draw).sort(),['at','count','prize','winner'])
+ assert.throws(()=>change(db,'organizador',{...input,prize:'Bolso'}))
+ assert.throws(()=>change(db,'admin',{...input,sequence:1,prize:' CENA  para dos '}))
+ assert.deepEqual(e,{...before,raffles:[draw]})
+ e.status='done'
+ change(db,'admin',{...input,sequence:1,prize:'Bolso'})
+ assert.equal(e.raffles.length,2)
+ assert.deepEqual(e.raffles[0],draw)
+})

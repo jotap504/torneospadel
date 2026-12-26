@@ -1,4 +1,4 @@
-import {randomUUID as uid} from 'node:crypto'
+import {randomUUID as uid,randomInt} from 'node:crypto'
 import {categories,types,modes,check,fixture,initialMatches,programMatches,matchMinutes,score,today,ladder,levels,schedule,minimumCapacity,partnerPlan,playerEditKey,applyPartners,tableKey} from './rules.mjs'
 function validateBooking({date,time,capacity,cost},previous){
  if(!previous.date||date!==previous.date||time!==previous.time){
@@ -200,6 +200,17 @@ export function change(db,role,b){
    e.status='live'
    return
   }
+ }
+ if(b.action==='raffle'){
+  check((admin||role==='organizador')&&['live','done'].includes(e.status)&&e.people.length>0,'El sorteo requiere un torneo en juego o finalizado.')
+  const prize=str(b.prize,120).replace(/\s+/g,' ')
+  check(prize,'Ingresá el premio.')
+  const history=e.raffles??[]
+  check(b.sequence===history.length&&b.count===e.people.length,'El sorteo cambió. Revisá los resultados antes de continuar.')
+  check(!history.some(r=>r.prize.toLocaleLowerCase('es')===prize.toLocaleLowerCase('es')),'Este premio ya fue sorteado. Usá un nombre distinto para otro premio.')
+  const winner=e.people[randomInt(e.people.length)]
+  e.raffles=[...history,{prize,winner:winner.name,count:e.people.length,at:new Date().toISOString()}]
+  return
  }
  if(b.action==='score'&&e.status==='live'){
   if(e.rounds)check(e.matches[b.index]?.r===e.matches.at(-1).r,'La ronda ya cerró')

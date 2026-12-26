@@ -8,7 +8,7 @@
     "start": "node server.mjs",
     "test:api": "node qa/matrix.mjs",
     "test:edges": "node qa/edges.mjs",
-    "test:browser": "npm run build && node qa/browser.mjs",
+    "test:browser": "npm run build && node qa/quick.mjs && node qa/browser.mjs",
     "test:all": "npm test && npm run test:edges && npm run test:api && npm run test:browser"
   },
   "keywords": [],

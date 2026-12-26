@@ -6,6 +6,12 @@ Abrí Iniciar.cmd en Windows o ejecutá `npm ci`, `npm run build` y `npm start` 
 
 El primer inicio genera accesos.local.json. Los usuarios de Acceso staff son admin y organizador. Cada uno usa el valor de su clave. El tercer valor es interno. No publiques ese archivo. Los cuatro eventos de ejemplo y los cambios se guardan en eventos.local.json. Para empezar sin ejemplos, con el servidor detenido guardá una copia del archivo y reemplazá su contenido por [].
 
+## Carga rápida y sorteos
+
+En **Gestión → Carga rápida**, seleccioná la cancha y, si querés, el horario. La lista abre en pendientes. Al guardar el marcador se mantienen los filtros. En **Jugados** podés corregir resultados de partidos habilitados.
+
+En **Gestión → Gestionar → Sorteo**, el administrador o el organizador puede sortear un premio en un evento en juego o finalizado. Cada inscripto tiene una oportunidad en cada sorteo. Tras confirmar se elige al ganador en el servidor y se publica el premio, nombre, cantidad de participantes y fecha en Resultados. Los sorteos son definitivos. Usá un nombre diferente para cada premio, incluso si se repite el tipo de premio.
+
 ## Jornada
 
 Ingresá por **Acceso staff** como **admin** u **organizador**. En **Gestión**, cada torneo activo tiene el botón **Editar torneo**, incluso cuando ya empezó.
